@@ -15,7 +15,7 @@ use every day. Switch the whole desktop to another palette with a single command
 | --- | --- |
 | Desktop | GNOME with matching GTK and shell themes, Tela icons, Vimix cursors, tiling via Forge, hidden dock, slim top bar with numbered workspaces |
 | Launcher | [Ulauncher](https://ulauncher.io) on `Super+Space`, in the theme colors, with web search |
-| Clipboard | History of the last 50 copies, text and images, on `Super+Shift+V` (Clipboard Indicator) |
+| Clipboard | History of the last 50 copies, text and images, on `Super+Shift+V`; picking one pastes it (Clipboard Indicator) |
 | Terminal | kitty + fish + Starship, JetBrainsMono Nerd Font |
 | Editor | Neovim with LazyVim, VS Code themed to match |
 | Tools | btop, lazygit, yazi, git, gh, ripgrep, fd, [Claude Code CLI](https://docs.claude.com/en/docs/claude-code), [opencode](https://opencode.ai) |
