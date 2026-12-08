@@ -18,6 +18,17 @@ setup_sandbox() {
     printf '#!/usr/bin/env bash\necho "%s $*" >> "$STUB_LOG"\n' "$cmd" > "$SANDBOX/stubs/$cmd"
     chmod +x "$SANDBOX/stubs/$cmd"
   done
+  # copyq: never the real one, whose server runs in the user's session. Running
+  # while $SANDBOX/copyq-running exists; `copyq exit` stops it.
+  cat > "$SANDBOX/stubs/copyq" <<EOF
+#!/usr/bin/env bash
+echo "copyq \$*" >> "\$STUB_LOG"
+case \$1 in
+  eval) [[ -f "$SANDBOX/copyq-running" ]] ;;
+  exit) rm -f "$SANDBOX/copyq-running" ;;
+esac
+EOF
+  chmod +x "$SANDBOX/stubs/copyq"
   export PATH="$SANDBOX/stubs:$ORIG_PATH"
   : > "$STUB_LOG"
 }
@@ -87,6 +98,7 @@ test_theme_apply_switches_every_target() {
   assert_not_contains "$ul/theme.css" '{{'
   assert_contains "$ul/manifest.json" '"name": "ducal"'
   assert_contains "$HOME/.config/ulauncher/settings.json" '"theme-name": "ducal"'
+  assert_contains "$HOME/.config/copyq/copyq.conf" "bg=#282828"
   assert_contains "$STUB_LOG" "dconf write /org/gnome/shell/extensions/user-theme/name 'Ducal'"
   assert_contains "$HOME/.themes/Ducal/gnome-shell/gnome-shell.css" '#282828'
   assert_not_contains "$HOME/.themes/Ducal/gnome-shell/gnome-shell.css" '{{'
@@ -1133,16 +1145,19 @@ EOF
   cat > "$s/sudo" <<EOF
 #!/usr/bin/env bash
 echo "sudo \$*" >> "\$STUB_LOG"
-if [[ \$* == *"install"*ulauncher* && ! -f "$SANDBOX/no-ulauncher" ]]; then
-  touch "$SANDBOX/ulauncher-installed"
-fi
+for p in ulauncher copyq; do
+  if [[ \$* == *"install"*\$p* && ! -f "$SANDBOX/no-\$p" ]]; then
+    touch "$SANDBOX/\$p-installed"
+  fi
+done
 exit 0
 EOF
-  # dpkg-query: only ulauncher, once the stub apt installed it (never the host's packages)
-  printf '#!/usr/bin/env bash\n[[ ${@: -1} == ulauncher && -f "%s/ulauncher-installed" ]] && echo "install ok installed" || exit 1\n' "$SANDBOX" > "$s/dpkg-query"
+  # dpkg-query: only ulauncher and copyq, once the stub apt installed them (never
+  # the host's packages)
+  printf '#!/usr/bin/env bash\n[[ -f "%s/${@: -1}-installed" ]] && echo "install ok installed" || exit 1\n' "$SANDBOX" > "$s/dpkg-query"
   cat > "$s/apt-cache" <<EOF
 #!/usr/bin/env bash
-[[ -f "$SANDBOX/no-ulauncher" ]] && echo "  Candidate: (none)" || echo "  Candidate: 1.0"
+[[ -f "$SANDBOX/no-\${@: -1}" ]] && echo "  Candidate: (none)" || echo "  Candidate: 1.0"
 EOF
   printf '#!/usr/bin/env bash\necho "systemctl $*" >> "$STUB_LOG"\n' > "$s/systemctl"
   chmod +x "$s"/*
@@ -1157,7 +1172,7 @@ test_gnome_module_installs_only_missing_extensions() {
   assert_contains "$STUB_LOG" "uuid=blur-my-shell@aunetx&shell_version=46"
   assert_not_contains "$STUB_LOG" "uuid=forge@jmmaranan.com"
   assert_not_contains "$STUB_LOG" "uuid=dash-to-dock@micxgx.gmail.com"
-  assert_eq "$(grep -c 'gnome-extensions install --force' "$STUB_LOG")" "5" "5 missing extensions"
+  assert_eq "$(grep -c 'gnome-extensions install --force' "$STUB_LOG")" "4" "4 missing extensions"
 }
 
 test_gnome_module_enables_ours_and_keeps_user_extensions() {
@@ -1167,7 +1182,7 @@ test_gnome_module_enables_ours_and_keeps_user_extensions() {
   local enabled disabled
   enabled=$(cat "$SANDBOX/enabled"); disabled=$(cat "$SANDBOX/disabled")
   [[ $enabled == *"'other@example.com'"* ]] || fail "user extension dropped: $enabled"
-  [[ $enabled == *"'forge@jmmaranan.com'"* && $enabled == *"'clipboard-indicator@tudmotu.com'"* ]] || fail "missing ours: $enabled"
+  [[ $enabled == *"'forge@jmmaranan.com'"* && $enabled == *"'space-bar@luchrioh'"* ]] || fail "missing ours: $enabled"
   [[ $enabled != *ding@rastersoft.com* ]] || fail "ding should be disabled: $enabled"
   assert_eq "$(grep -o 'forge@jmmaranan.com' <<<"$enabled" | wc -l)" "1" "no duplicates after two runs"
   [[ $disabled == *"'ubuntu-dock@ubuntu.com'"* && $disabled == *"'ding@rastersoft.com'"* ]] || fail "disabled: $disabled"
@@ -1182,7 +1197,7 @@ test_gnome_module_skips_an_extension_without_a_build() {
   assert_eq "$rc" "0"
   assert_contains "$SANDBOX/out" "space-bar@luchrioh is not available for GNOME Shell 46, skipping it"
   assert_contains "$SANDBOX/out" "Desktop settings applied"
-  assert_eq "$(grep -c 'gnome-extensions install --force' "$STUB_LOG")" "6" "the other 6 extensions"
+  assert_eq "$(grep -c 'gnome-extensions install --force' "$STUB_LOG")" "5" "the other 5 extensions"
   [[ $(cat "$SANDBOX/enabled") != *search-light* ]] || fail "enabled: $(cat "$SANDBOX/enabled")"
 }
 
@@ -1194,7 +1209,7 @@ test_gnome_module_skips_an_extension_built_for_an_older_gnome() {
   "$ROOT/install.sh" --only gnome >"$SANDBOX/out" 2>&1; local rc=$?
   assert_eq "$rc" "0"
   assert_contains "$SANDBOX/out" "space-bar@luchrioh does not support GNOME Shell 46 yet, skipping it"
-  assert_eq "$(grep -c 'gnome-extensions install --force' "$STUB_LOG")" "6" "the other 6 extensions"
+  assert_eq "$(grep -c 'gnome-extensions install --force' "$STUB_LOG")" "5" "the other 5 extensions"
   [[ $(cat "$SANDBOX/enabled") != *search-light* ]] || fail "enabled: $(cat "$SANDBOX/enabled")"
 }
 
@@ -1209,7 +1224,7 @@ test_gnome_module_replaces_an_installed_extension_that_does_not_support_this_gno
   "$ROOT/install.sh" --only gnome >/dev/null 2>&1; local rc=$?
   assert_eq "$rc" "0"
   assert_contains "$STUB_LOG" "uuid=space-bar@luchrioh&shell_version=46"
-  assert_eq "$(grep -c 'gnome-extensions install --force' "$STUB_LOG")" "7" "space-bar replaced"
+  assert_eq "$(grep -c 'gnome-extensions install --force' "$STUB_LOG")" "6" "space-bar replaced"
 
   : > "$STUB_LOG"
   echo "space-bar@luchrioh" > "$SANDBOX/outdated"
@@ -1362,18 +1377,83 @@ test_gnome_module_makes_kitty_the_xdg_terminal_and_keeps_other_entries() {
   assert_contains "$STUB_LOG" "gsettings set org.gnome.desktop.default-applications.terminal exec $HOME/.local/bin/kitty"
 }
 
-# Clipboard history: Clipboard Indicator, 50 items with images, on Super+Shift+V
-# (Super+V stays Forge's vertical split)
-test_gnome_module_sets_up_clipboard_history() {
+# Clipboard history: CopyQ on Super+Shift+V, next to the mouse pointer; Enter
+# pastes into the window it came from, and it starts at every login (Super+V
+# stays Forge's vertical split). It replaces Clipboard Indicator.
+test_gnome_module_sets_up_copyq_for_the_clipboard_history() {
   stub_gnome_tools
-  "$ROOT/install.sh" --only gnome >/dev/null 2>&1; local rc=$?
+  echo "['clipboard-indicator@tudmotu.com', 'other@example.com']" > "$SANDBOX/enabled"
+  "$ROOT/install.sh" --only gnome >"$SANDBOX/out" 2>&1; local rc=$?
   assert_eq "$rc" "0"
-  assert_contains "$STUB_LOG" "uuid=clipboard-indicator@tudmotu.com&shell_version=46"
-  [[ $(cat "$SANDBOX/enabled") == *"'clipboard-indicator@tudmotu.com'"* ]] || fail "not enabled: $(cat "$SANDBOX/enabled")"
-  assert_contains "$SANDBOX/dconf-loaded" "[org/gnome/shell/extensions/clipboard-indicator]"
-  assert_contains "$SANDBOX/dconf-loaded" "history-size=50"
-  assert_contains "$SANDBOX/dconf-loaded" "cache-images=true"
-  assert_contains "$SANDBOX/dconf-loaded" "toggle-menu=['<Shift><Super>v']"
+  assert_contains "$STUB_LOG" "apt-get install -y copyq"
+  local key=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ducal-clipboard/
+  assert_contains "$STUB_LOG" "dconf write ${key}command 'copyq showAt'"
+  assert_contains "$STUB_LOG" "dconf write ${key}binding '<Shift><Super>v'"
+  local conf="$HOME/.config/copyq/copyq.conf"
+  assert_contains "$conf" "activate_pastes=true"
+  assert_contains "$conf" "activate_focuses=true"
+  assert_contains "$conf" "activate_closes=true"
+  assert_contains "$conf" "autostart=true"
+  assert_contains "$HOME/.config/autostart/copyq.desktop" "Exec=copyq"
+  assert_contains "$SANDBOX/out" "Super+Shift+V opens the clipboard history (CopyQ)"
+  [[ $(cat "$SANDBOX/enabled") != *clipboard-indicator* ]] || fail "enabled: $(cat "$SANDBOX/enabled")"
+  [[ $(cat "$SANDBOX/disabled") == *"'clipboard-indicator@tudmotu.com'"* ]] || fail "disabled: $(cat "$SANDBOX/disabled")"
+  assert_not_contains "$STUB_LOG" "uuid=clipboard-indicator@tudmotu.com"
+  assert_not_contains "$SANDBOX/dconf-loaded" "clipboard-indicator"
+}
+
+# CopyQ takes the colors of the current ducal theme
+test_gnome_module_themes_copyq_with_the_current_theme() {
+  stub_gnome_tools
+  mkdir -p "$HOME/.config/ducal"; echo gruvbox > "$HOME/.config/ducal/current"
+  "$ROOT/install.sh" --only gnome >/dev/null 2>&1
+  local conf="$HOME/.config/copyq/copyq.conf"
+  assert_contains "$conf" "[Theme]"
+  assert_contains "$conf" "bg=#282828"
+  assert_contains "$conf" "style_main_window=true"
+}
+
+# The user's CopyQ settings and history stay; ours are set once, also on a
+# second run
+test_gnome_module_keeps_the_users_copyq_settings() {
+  stub_gnome_tools
+  mkdir -p "$HOME/.config/copyq"
+  printf '[General]\nplugin_priority=itemimage, itemtext\n\n[Options]\nactivate_pastes=false\nmaxitems=500\n\n[Shortcuts]\nexit=ctrl+q\n' > "$HOME/.config/copyq/copyq.conf"
+  echo history > "$HOME/.config/copyq/copyq_tab_x.dat"
+  "$ROOT/install.sh" --only gnome >/dev/null 2>&1
+  "$ROOT/install.sh" --only gnome >/dev/null 2>&1
+  local conf="$HOME/.config/copyq/copyq.conf"
+  assert_contains "$conf" "maxitems=500"
+  assert_contains "$conf" "plugin_priority=itemimage, itemtext"
+  assert_contains "$conf" "exit=ctrl+q"
+  assert_eq "$(grep -c '^activate_pastes=' "$conf")" "1" "one activate_pastes after two runs"
+  assert_contains "$conf" "activate_pastes=true"
+  assert_eq "$(grep -c '^\[Theme\]' "$conf")" "1" "one Theme section after two runs"
+  # our keys stay in their section, before the next one
+  assert_eq "$(sed -n '/^\[Options\]/,/^\[Shortcuts\]/p' "$conf" | grep -c 'close_on_unfocus=true')" "1"
+  assert_eq "$(cat "$HOME/.config/copyq/copyq_tab_x.dat")" "history"
+}
+
+# A running CopyQ writes its settings from memory: it is stopped while ducal
+# changes them, then started again
+test_gnome_module_restarts_a_running_copyq() {
+  stub_gnome_tools
+  touch "$SANDBOX/copyq-installed" "$SANDBOX/copyq-running"
+  "$ROOT/install.sh" --only gnome >/dev/null 2>&1
+  assert_contains "$STUB_LOG" "copyq exit"
+  assert_contains "$STUB_LOG" "copyq --start-server"
+  assert_not_contains "$STUB_LOG" "apt-get install -y copyq"
+}
+
+# Without CopyQ there is no clipboard history shortcut, and the install goes on
+test_gnome_module_goes_on_without_copyq() {
+  stub_gnome_tools
+  touch "$SANDBOX/no-copyq"
+  "$ROOT/install.sh" --only gnome >"$SANDBOX/out" 2>&1; local rc=$?
+  assert_eq "$rc" "0"
+  assert_contains "$SANDBOX/out" "No clipboard history: CopyQ could not be installed"
+  assert_contains "$STUB_LOG" "dconf reset -f /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ducal-clipboard/"
+  assert_contains "$SANDBOX/out" "Ctrl+Alt+T opens kitty"
 }
 
 # Keyboards with a screenshot key (Logitech K950) send Super+Shift+S, which Forge
@@ -1879,7 +1959,7 @@ EOF
   echo "['$base/custom0/', '$base/ducal-search/']" > "$SANDBOX/custom"
   "$ROOT/install.sh" --only gnome >/dev/null 2>&1
   "$ROOT/install.sh" --only gnome >/dev/null 2>&1
-  assert_eq "$(cat "$SANDBOX/custom")" "['$base/custom0/', '$base/ducal-launcher/']"
+  assert_eq "$(cat "$SANDBOX/custom")" "['$base/custom0/', '$base/ducal-launcher/', '$base/ducal-clipboard/']" "no duplicates after two runs"
   assert_contains "$STUB_LOG" "dconf reset -f $base/ducal-search/"
   assert_not_contains "$STUB_LOG" "dconf write $base/ducal-search/"
   assert_contains "$STUB_LOG" "dconf write $base/ducal-launcher/binding '<Super>space'"

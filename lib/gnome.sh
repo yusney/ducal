@@ -8,7 +8,6 @@ DUCAL_EXTENSIONS=(
   just-perfection-desktop@just-perfection              # slim top bar
   forge@jmmaranan.com                                  # tiling windows
   space-bar@luchrioh                                   # numbered workspaces in the top bar
-  clipboard-indicator@tudmotu.com                      # clipboard history (Super+Shift+V)
 )
 
 # Ubuntu defaults that clash with the ducal setup
@@ -17,6 +16,7 @@ DUCAL_CONFLICTING_EXTENSIONS=(
   tiling-assistant@ubuntu.com # clashes with Forge
   ding@rastersoft.com         # desktop icons
   search-light@icedman.github.com # replaced by Ulauncher (Super+Space)
+  clipboard-indicator@tudmotu.com # replaced by CopyQ (Super+Shift+V)
 )
 
 shell_major_version() { gnome-shell --version | awk '{print $3}' | cut -d. -f1; }
