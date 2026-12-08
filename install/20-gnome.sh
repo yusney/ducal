@@ -61,6 +61,18 @@ else
   log_ok "Super+Space opens the app grid (Ulauncher could not be installed)"
 fi
 
+# Super+Shift+V opens CopyQ next to the mouse pointer: type to filter, Enter
+# pastes. It replaces Clipboard Indicator (Super+V is Forge's vertical split).
+# shellcheck source=../lib/clipboard.sh
+source "$DUCAL_ROOT/lib/clipboard.sh"
+if install_copyq; then
+  add_custom_keybinding ducal-clipboard "Clipboard history" "copyq showAt" "<Shift><Super>v"
+  log_ok "Super+Shift+V opens the clipboard history (CopyQ)"
+else
+  remove_custom_keybinding ducal-clipboard
+  log_warn "No clipboard history: CopyQ could not be installed"
+fi
+
 # Ctrl+Alt+T opens kitty instead of GNOME Terminal
 gsettings set org.gnome.desktop.default-applications.terminal exec "$HOME/.local/bin/kitty"
 # Ubuntu 25.04+ asks xdg-terminal-exec, which reads this list (first line wins)

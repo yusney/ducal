@@ -91,6 +91,13 @@ apply_launcher() {
   ulauncher_apply_theme
 }
 
+apply_clipboard() {
+  has_cmd copyq || return 0
+  # shellcheck source=../lib/clipboard.sh
+  source "$DUCAL_ROOT/lib/clipboard.sh"
+  copyq_apply_theme
+}
+
 apply_gtk() {
   if [[ -d "$HOME/.themes/$GTK_THEME" ]]; then
     gtk_name=$GTK_THEME
@@ -195,6 +202,7 @@ cmd_theme() {
   apply_vscode
   if has_gnome; then
     apply_launcher
+    apply_clipboard
     apply_workspace_bar
     apply_gtk
     apply_shell

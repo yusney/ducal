@@ -15,7 +15,7 @@ use every day. Switch the whole desktop to another palette with a single command
 | --- | --- |
 | Desktop | GNOME with matching GTK and shell themes, Tela icons, Vimix cursors, tiling via Forge, hidden dock, slim top bar with numbered workspaces |
 | Launcher | [Ulauncher](https://ulauncher.io) on `Super+Space`, in the theme colors, with web search |
-| Clipboard | History of the last 50 copies, text and images, on `Super+Shift+V`; picking one pastes it (Clipboard Indicator) |
+| Clipboard | [CopyQ](https://hluk.github.io/CopyQ/) on `Super+Shift+V`, next to the mouse: type to filter, `Enter` pastes. Starts at login, in the theme colors |
 | Terminal | kitty + fish + Starship, JetBrainsMono Nerd Font |
 | Editor | Neovim with LazyVim, VS Code themed to match |
 | Tools | btop, lazygit, yazi, git, gh, ripgrep, fd, [Claude Code CLI](https://docs.claude.com/en/docs/claude-code), [opencode](https://opencode.ai) |
@@ -245,7 +245,7 @@ The essentials. See the [full guide](docs/keybindings.md), or run `ducal keys`.
 | Shortcut | Action |
 | --- | --- |
 | `Super+Space` | Launcher: apps, and web search with `g`, `yt` or `gh` |
-| `Super+Shift+V` | Clipboard history (text and images) |
+| `Super+Shift+V` | Clipboard history (CopyQ): type to filter, `Enter` pastes |
 | `Ctrl+Alt+T` | Terminal (kitty) |
 | `Super+Q` | Close the window (`Alt+F4` also works) |
 | `Super+1…4` | Go to workspace 1–4 |
@@ -336,7 +336,7 @@ ducal stands on the shoulders of these projects:
 - [tokyo-night.yazi](https://github.com/BennyOe/tokyo-night.yazi) and [gruvbox-dark.yazi](https://github.com/bennyyip/gruvbox-dark.yazi) flavors
 - [gruvbox.nvim](https://github.com/ellisonleao/gruvbox.nvim) by ellisonleao (MIT)
 - [Starship](https://starship.rs) presets (ISC)
-- [Forge](https://github.com/forge-ext/forge), [Ulauncher](https://ulauncher.io), [Space Bar](https://github.com/christopher-l/space-bar) and other GNOME extensions by their authors
+- [Forge](https://github.com/forge-ext/forge), [Ulauncher](https://ulauncher.io), [CopyQ](https://hluk.github.io/CopyQ/), [Space Bar](https://github.com/christopher-l/space-bar) and other GNOME extensions by their authors
 - [Simple Icons](https://simpleicons.org) (CC0) for the YouTube and GitHub icons in the launcher
 
 Third-party themes are downloaded at install time and are not
