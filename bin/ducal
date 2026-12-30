@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # ducal: manage the ducal desktop.
+#   ducal update                    get the latest ducal and bring this desktop up to date
 #   ducal theme                     list themes (current one marked with *)
 #   ducal theme <name>              switch the whole desktop to a theme
 #   ducal wallpaper <image>         use your own wallpaper with every theme
@@ -18,13 +19,14 @@ source "$DUCAL_ROOT/lib/groups.sh"
 
 THEMES_DIR="$DUCAL_ROOT/themes"
 CURRENT_FILE="$DUCAL_CONFIG_DIR/current"
+MIGRATIONS_FILE="$DUCAL_CONFIG_DIR/migrations" # names of the migrations already done
 SHELL_OVERLAY="$HOME/.themes/Ducal/gnome-shell/gnome-shell.css"
 FALLBACK_GTK="Tokyonight-Dark"
 
 notes=()
 note() { notes+=("$1"); }
 
-usage() { sed -n '2,10p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,11p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'; }
 
 # A GNOME session to theme: not on WSL or a server (DUCAL_NO_GNOME=1 forces it off)
 has_gnome() { [[ -z ${DUCAL_NO_GNOME:-} ]] && ! is_wsl && has_cmd gsettings && has_cmd dconf; }
@@ -249,7 +251,66 @@ cmd_cleanup() {
   esac
 }
 
+# ducal migrate [--mark-done] — runs, in order, each migration this desktop has not
+# run yet (see migrations/README.md). The first failure stops it, to be retried next
+# time. --mark-done only records them: a new install already has what they change.
+cmd_migrate() {
+  local file name rc
+  mkdir -p "$DUCAL_CONFIG_DIR"
+  touch "$MIGRATIONS_FILE"
+  for file in "$DUCAL_ROOT"/migrations/*.sh; do
+    [[ -e $file ]] || continue
+    name=$(basename "$file" .sh)
+    grep -qxF -- "$name" "$MIGRATIONS_FILE" && continue
+    if [[ ${1:-} != --mark-done ]]; then
+      log_step "Migration: $name"
+      # Bash ignores errexit in a command followed by || or &&, so test $? afterwards
+      # shellcheck source=/dev/null
+      (set -e; source "$file")
+      rc=$?
+      if [[ $rc -ne 0 ]]; then
+        log_error "Migration $name failed; see the messages above. ducal update tries it again."
+        return 1
+      fi
+    fi
+    echo "$name" >>"$MIGRATIONS_FILE"
+  done
+}
+
+cmd_update() {
+  local before after theme rc=0
+  if [[ ! -e $DUCAL_ROOT/.git ]]; then
+    log_error "$DUCAL_ROOT is not a git copy of ducal. Install it with boot.sh (see the README)."
+    return 1
+  fi
+  log_step "Updating ducal in $DUCAL_ROOT"
+  before=$(git -C "$DUCAL_ROOT" rev-parse HEAD)
+  # The user's own git settings could rebase, or stash edits and leave conflict markers
+  if ! git -C "$DUCAL_ROOT" -c pull.rebase=false -c merge.autoStash=false -c rebase.autoStash=false \
+    pull --ff-only --quiet; then
+    log_error "Could not update; git explains why above. If files you edited are in the way,"
+    log_error "set them aside with: git -C $DUCAL_ROOT stash"
+    return 1
+  fi
+  after=$(git -C "$DUCAL_ROOT" rev-parse HEAD)
+  if [[ $before == "$after" ]]; then
+    log_ok "ducal is already up to date"
+  else
+    log_ok "What changed:"
+    git -C "$DUCAL_ROOT" --no-pager log --no-merges --format='    %s' "$before..$after"
+  fi
+  # New processes from here on: this one is still running the old version's code
+  "$DUCAL_ROOT/bin/ducal" migrate || rc=1
+  theme=$(current_theme)
+  if [[ $before != "$after" && -n $theme ]]; then
+    "$DUCAL_ROOT/bin/ducal" theme "$theme" || rc=1
+  fi
+  return "$rc"
+}
+
 case ${1:-help} in
+  update) cmd_update ;;
+  migrate) shift; cmd_migrate "$@" ;;
   theme) shift; cmd_theme "$@" ;;
   wallpaper) shift; cmd_wallpaper "$@" ;;
   keys) cmd_keys ;;

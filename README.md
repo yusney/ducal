@@ -57,8 +57,8 @@ cd ~/.local/share/ducal
 ./install.sh
 ```
 
-Log out and back in when it finishes. To update ducal later, run the same `curl`
-line again: it pulls the latest version and reruns the installer, which keeps your files.
+Log out and back in when it finishes. To update ducal later, run `ducal update`
+(see [Updating](#updating)).
 Lazygit downloads use the public GitHub releases page and do not require a GitHub API token.
 
 ### Choose what to install
@@ -224,6 +224,7 @@ Turn the services back on with `ducal cleanup restore-services`.
 ## Usage
 
 ```bash
+ducal update               # get the latest ducal and bring this desktop up to date
 ducal theme                # list themes, current one marked with *
 ducal theme gruvbox        # switch the whole desktop to Gruvbox
 ducal theme tokyo-night    # back to Tokyo Night
@@ -237,6 +238,19 @@ A theme switch updates kitty (live), fish, Starship, Neovim, yazi, btop, lazygit
 the launcher, notifications, the lock screen, the top bar and the wallpaper.
 Each theme's wallpaper is generated from its palette, with the ducal mark as a watermark.
 Open a new terminal and reopen Neovim to see every change.
+
+## Updating
+
+`ducal update` downloads the latest version, lists what changed, runs the pending
+[migrations](migrations/README.md) (small scripts that bring an existing desktop up to
+date, each one only once) and applies your current theme again. It does not reinstall
+anything or ask questions, and it does not update Ubuntu's own packages.
+
+If a file you edited inside the ducal folder clashes with the new version, the update
+stops without touching it and tells you how to set it aside.
+
+To add groups or apps, or if your copy is too old to have `ducal update`, run the
+`curl` line from [Install](#install) again.
 
 ## Keyboard shortcuts
 
@@ -287,6 +301,7 @@ install.sh        entry point, runs install/NN-*.sh in order
 install/          one idempotent module per concern
 lib/common.sh     shared helpers (logging, safe linking, colors)
 bin/ducal         the ducal command
+migrations/       one-time changes for desktops that already have ducal
 config/           configuration files linked or copied into ~/.config
 themes/<name>/    palette and per-tool color files for each theme
 templates/        files generated from a palette (GNOME Shell overlay)
@@ -317,7 +332,7 @@ tests/run.sh
 ```
 
 Tests run against a temporary `HOME` with stubbed desktop commands, so they never
-touch your real configuration.
+touch your real configuration. `tests/run.sh PATTERN` runs only the tests whose name matches.
 
 To check a real install on several Ubuntu releases, run `tests/containers.sh`
 (Docker and internet needed, a few minutes per release). It installs the

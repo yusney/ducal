@@ -62,7 +62,11 @@ main() {
       select_install || die "Nothing installed"
       preflight_groups
       log_step "Installing: ${DUCAL_GROUPS_SELECTED:-nothing}"
+      # Migrations fix older desktops: a new one only records them as done, before
+      # the modules, so it still counts as new if one fails and you run this again
+      [[ -L $HOME/.local/bin/ducal ]] || "$DUCAL_ROOT/bin/ducal" migrate --mark-done
       while read -r f; do run_module "$f"; done < <(modules)
+      "$DUCAL_ROOT/bin/ducal" migrate || log_warn "A migration did not finish: run ducal update to try again"
       log_step "Done. Log out and back in to load every change."
       ;;
     *) usage; exit 1 ;;
