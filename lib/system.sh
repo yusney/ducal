@@ -130,7 +130,7 @@ build_gdm_resource() {
   shell="$HOME/.themes/$gtk/gnome-shell"
   [[ -f $shell/gnome-shell.css ]] || die "GNOME Shell theme not found in $shell (run ./install.sh --only assets)"
   src=$(mktemp -d)
-  cp -rL "$shell/assets" "$src/assets"
+  cp -RL "$shell/assets" "$src/assets"
   [[ -f $shell/pad-osd.css ]] && cp "$shell/pad-osd.css" "$src/"
   gresource extract "$YARU_RESOURCE" /org/gnome/shell/theme/gnome-shell-start.svg >"$src/gnome-shell-start.svg"
   { cat "$shell/gnome-shell.css"; render_template "$DUCAL_ROOT/templates/gdm.css"; } >"$src/gdm.css"

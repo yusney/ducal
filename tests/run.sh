@@ -9,7 +9,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 PASS=0 FAIL=0 CURRENT=""
 
 setup_sandbox() {
-  SANDBOX=$(mktemp -d)
+  SANDBOX=$(mktemp -d) || exit 1
   export HOME="$SANDBOX/home" STUB_LOG="$SANDBOX/calls.log"
   unset XDG_CONFIG_HOME XDG_DATA_HOME DUCAL_CONFIG_DIR DUCAL_DATA_DIR DUCAL_ROOT
   # keep the runtime directory away from the real session
@@ -19,6 +19,9 @@ setup_sandbox() {
     printf '#!/usr/bin/env bash\necho "%s $*" >> "$STUB_LOG"\n' "$cmd" > "$SANDBOX/stubs/$cmd"
     chmod +x "$SANDBOX/stubs/$cmd"
   done
+  # sudo: never the real one. Tests that need it bring their own stub.
+  printf '#!/usr/bin/env bash\necho "sudo $*" >> "$STUB_LOG"\nexit 1\n' > "$SANDBOX/stubs/sudo"
+  chmod +x "$SANDBOX/stubs/sudo"
   # copyq: never the real one, whose server runs in the user's session. Running
   # while $SANDBOX/copyq-running exists; `copyq exit` stops it.
   cat > "$SANDBOX/stubs/copyq" <<EOF
@@ -42,12 +45,15 @@ assert_contains() { grep -qF -- "$2" "$1" 2>/dev/null || fail "'$1' does not con
 assert_not_contains() { ! grep -qF -- "$2" "$1" 2>/dev/null || fail "'$1' should not contain '$2'"; }
 assert_link() { [[ $(readlink "$1") == "$2" ]] || fail "$1 -> '$(readlink "$1")', expected '$2'"; }
 
+# Each test runs in a subshell, so nothing it sets reaches the next one
 run_test() {
-  CURRENT=$1 FAIL_THIS=0
-  setup_sandbox
-  "$1"
-  teardown_sandbox
-  if [[ $FAIL_THIS -eq 0 ]]; then PASS=$((PASS + 1)); echo "  ok   $1"; else FAIL=$((FAIL + 1)); echo "  FAIL $1"; fi
+  if (
+    CURRENT=$1 FAIL_THIS=0
+    setup_sandbox
+    "$1"
+    teardown_sandbox
+    exit "$FAIL_THIS"
+  ); then PASS=$((PASS + 1)); echo "  ok   $1"; else FAIL=$((FAIL + 1)); echo "  FAIL $1"; fi
 }
 
 # ---------------------------------------------------------------- helpers
@@ -57,7 +63,7 @@ test_link_file_backs_up_existing_file_and_is_idempotent() {
   link_file "$SANDBOX/src" "$HOME/dest" 2>/dev/null
   link_file "$SANDBOX/src" "$HOME/dest" 2>/dev/null
   assert_link "$HOME/dest" "$SANDBOX/src"
-  assert_eq "$(ls "$HOME" | grep -c 'dest.ducal-backup-')" "1" "exactly one backup"
+  assert_eq "$(find "$HOME" -maxdepth 1 -name 'dest.ducal-backup-*' | wc -l)" "1" "exactly one backup"
   assert_eq "$(cat "$HOME"/dest.ducal-backup-*)" "old"
 }
 
@@ -144,7 +150,7 @@ test_config_module_links_configs_and_cli_idempotently() {
   assert_link "$HOME/.config/kitty/kitty.conf" "$ROOT/config/kitty/kitty.conf"
   assert_link "$HOME/.config/nvim" "$ROOT/config/nvim"
   assert_link "$HOME/.local/bin/ducal" "$ROOT/bin/ducal"
-  assert_eq "$(ls "$HOME/.config/kitty" | grep -c 'kitty.conf.ducal-backup-')" "1" "user file kept once"
+  assert_eq "$(find "$HOME/.config/kitty" -name 'kitty.conf.ducal-backup-*' | wc -l)" "1" "user file kept once"
   [[ -f $HOME/.config/btop/btop.conf && ! -L $HOME/.config/btop/btop.conf ]] || fail "btop.conf must be a copy"
 }
 
@@ -1890,7 +1896,7 @@ test_wallpaper_sets_a_copy_of_the_image() {
   cmp -s "$copy" "$SANDBOX/mine.png" || fail "copy missing or different"
   assert_contains "$STUB_LOG" "gsettings set org.gnome.desktop.background picture-uri-dark file://$copy"
   rm "$SANDBOX/mine.png"
-  "$ROOT/bin/ducal" wallpaper 2>&1 | grep -qF "$copy" || fail "status should show the custom wallpaper"
+  [[ $("$ROOT/bin/ducal" wallpaper 2>&1) == *"$copy"* ]] || fail "status should show the custom wallpaper"
 }
 
 test_theme_switch_keeps_the_custom_wallpaper() {
@@ -1980,7 +1986,7 @@ test_ducal_search_is_gone() {
 # migrations it ships, cloned into ~/.local/share/ducal like boot.sh does
 published_ducal() {
   mkdir -p "$SANDBOX/repo"
-  cp -r "$ROOT"/{bin,lib,themes,templates,config,docs,install,install.sh} "$SANDBOX/repo/"
+  cp -R "$ROOT"/{bin,lib,themes,templates,config,docs,install,install.sh} "$SANDBOX/repo/"
   git -C "$SANDBOX/repo" init -q
   publish "first version"
   DUCAL_COPY="$HOME/.local/share/ducal"
@@ -2167,7 +2173,7 @@ test_menu_installs_one_app_and_nothing_else() {
 }
 
 test_menu_system_entries_run_the_session_commands() {
-  local entry expected i
+  local entry expected
   for entry in "lock|loginctl lock-session" "suspend|systemctl suspend" "logout|gnome-session-quit --logout" \
     "restart|gnome-session-quit --reboot" "shutdown|gnome-session-quit --power-off"; do
     stub_menu system "${entry%%|*}"
@@ -2175,7 +2181,7 @@ test_menu_system_entries_run_the_session_commands() {
     "$ROOT/bin/ducal" menu </dev/null >/dev/null 2>&1; assert_eq "$?" "0" "$entry"
     expected=${entry#*|}
     # it runs on its own, so closing the menu window does not stop it
-    for i in {1..30}; do grep -qxF -- "$expected" "$STUB_LOG" && break; sleep 0.1; done
+    for _ in {1..30}; do grep -qxF -- "$expected" "$STUB_LOG" && break; sleep 0.1; done
     assert_eq "$(cat "$STUB_LOG")" "$expected"
   done
 }
@@ -2599,7 +2605,7 @@ test_menu_opens_a_web_app_right_after_adding_it() {
 
 # The real icon finder, against a small web server in the sandbox
 test_webapp_icon_finder_picks_the_biggest_icon_of_the_site() {
-  local site="$SANDBOX/site" port i pid
+  local site="$SANDBOX/site" port pid
   mkdir -p "$site/small"
   /usr/bin/python3 - "$site" <<'EOF'
 import struct, sys, zlib
@@ -2615,7 +2621,7 @@ EOF
   echo '<link rel="icon" href="/i16.png">' > "$site/small/index.html"
   (cd "$site" && exec /usr/bin/python3 -u -m http.server 0 --bind 127.0.0.1) >"$SANDBOX/server" 2>&1 &
   pid=$!
-  for i in {1..50}; do
+  for _ in {1..50}; do
     port=$(sed -n 's/.* port \([0-9]*\).*/\1/p' "$SANDBOX/server")
     [[ -n $port ]] && break
     sleep 0.1

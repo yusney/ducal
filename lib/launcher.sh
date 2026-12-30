@@ -22,6 +22,7 @@ install_ulauncher() {
     echo "deb [signed-by=$key] $DUCAL_ULAUNCHER_PPA $(apt_repo_codename "$DUCAL_ULAUNCHER_PPA" Ulauncher) main" |
       as_root tee "$list" >/dev/null
     as_root apt-get update -qq || log_warn "apt-get update failed"
+    # shellcheck disable=SC2034 # apt_install reads it
     DUCAL_APT_UPDATED=1
     apt_install ulauncher
     if ! is_pkg_installed ulauncher; then

@@ -53,7 +53,7 @@ if [[ ! -d $HOME/.icons/Vimix-white-cursors ]]; then
   log_step "Installing Vimix cursors"
   repo=$(fetch_repo vinceliuice/Vimix-cursors)
   mkdir -p "$HOME/.icons"
-  cp -r "$repo/dist-white" "$HOME/.icons/Vimix-white-cursors"
+  cp -R "$repo/dist-white" "$HOME/.icons/Vimix-white-cursors"
 fi
 # Some X11 apps only read the default cursor theme
 mkdir -p "$HOME/.icons/default"

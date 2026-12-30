@@ -24,9 +24,9 @@ download_gtk_theme() {
     # and switch the desktop to their own choice, hence the commands that do nothing.
     mkdir "$tmp/bin"
     for cmd in gsettings dconf; do ln -s "$(type -P true)" "$tmp/bin/$cmd"; done
+    # shellcheck disable=SC2086 # GTK_ARGS holds several arguments
     git clone --quiet --depth 1 --filter=blob:none --sparse "https://github.com/$GTK_REPO" "$tmp/repo" &&
       git -C "$tmp/repo" sparse-checkout set themes &&
-      # shellcheck disable=SC2086 # several arguments
       (cd "$tmp/repo/themes" && yes '' | PATH="$tmp/bin:$PATH" ./install.sh $GTK_ARGS -d "$tmp/built") >"$tmp/log" 2>&1
   elif git clone --quiet --depth 1 "https://github.com/$GTK_REPO" "$tmp/built/$GTK_THEME"; then
     # Not for GNOME: about 20 MB

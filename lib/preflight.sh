@@ -77,6 +77,7 @@ preflight_system() {
   for p in "${DUCAL_PREREQUISITES[@]}"; do is_pkg_installed "$p" || missing+=("$p"); done
   if [[ ${#missing[@]} -gt 0 ]]; then
     as_root apt-get update -qq || die "apt-get update failed: check your connection and apt sources"
+    # shellcheck disable=SC2034 # apt_install reads it
     DUCAL_APT_UPDATED=1
     # apt_install skips what apt does not have; the installer cannot go on without these
     for p in "${missing[@]}"; do

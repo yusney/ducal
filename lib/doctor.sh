@@ -202,7 +202,8 @@ doctor_services() {
 }
 
 doctor_look() {
-  local name uri file fix="ducal theme $(doctor_theme)"
+  local name uri file fix
+  fix="ducal theme $(doctor_theme)"
   name=$(gsettings get org.gnome.desktop.interface gtk-theme)
   name=${name//\'/}
   if [[ -n $name && ! -d $HOME/.themes/$name && ! -d $HOME/.local/share/themes/$name && ! -d /usr/share/themes/$name ]]; then
