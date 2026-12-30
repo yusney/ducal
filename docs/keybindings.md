@@ -7,7 +7,7 @@
 | Shortcut | Action |
 | --- | --- |
 | `Super+Space` | Open the launcher (Ulauncher): type to find an app, or `g`, `yt` or `gh`, a space and a query to search Google, YouTube or GitHub |
-| `Super+Alt+Space` | The ducal menu: theme, wallpaper, shortcuts, install apps, update, lock and shut down. Type to filter, `Enter` picks, `Esc` goes back |
+| `Super+Alt+Space` | The ducal menu: theme, wallpaper, shortcuts, install apps, web apps, update, lock and shut down. Type to filter, `Enter` picks, `Esc` goes back |
 | `Super+Shift+V` | Clipboard history (CopyQ), next to the mouse pointer: type to filter, `↓`/`↑` to move, `Enter` or a click pastes into the window you were in (`Super+V` is Forge's vertical split) |
 | `Ctrl+Alt+T` | Open a terminal (kitty) |
 | `Super+Q` | Close the focused window (`Alt+F4` also works) |
