@@ -2444,6 +2444,7 @@ test_theme_brings_its_own_btop_colors() {
 # touching the network, or finds nothing when $SANDBOX/no-icon exists.
 stub_web() {
   APPS="$HOME/.local/share/applications"
+  fake_cmd gio
   printf '#!/usr/bin/env bash\necho "chrome $*" >> "$STUB_LOG"\n' > "$SANDBOX/stubs/google-chrome"
   cat > "$SANDBOX/stubs/python3" <<EOF
 #!/usr/bin/env bash
@@ -2576,6 +2577,24 @@ test_menu_adds_and_removes_web_apps() {
   stub_menu webapps "remove:My Site"
   "$ROOT/bin/ducal" menu </dev/null >/dev/null 2>&1
   assert_eq "$(ls "$APPS")" "ducal-webapp-whatsapp.desktop"
+}
+
+test_menu_opens_a_web_app_right_after_adding_it() {
+  stub_web
+  printf '#!/usr/bin/env bash\necho "gio $*" >> "$STUB_LOG"\n' > "$SANDBOX/stubs/gio"; chmod +x "$SANDBOX/stubs/gio"
+  stub_menu webapps other
+  printf 'My Site\nexample.com\n' | "$ROOT/bin/ducal" menu >/dev/null 2>&1
+  sleep 0.3
+  assert_contains "$STUB_LOG" "gio launch $APPS/ducal-webapp-my-site.desktop"
+  # not when it could not be added, nor when removing, nor from the command line
+  : > "$STUB_LOG"
+  stub_menu webapps other
+  printf 'Bad\njavascript:x\n' | "$ROOT/bin/ducal" menu >/dev/null 2>&1; assert_eq "$?" "1"
+  webapp add Other https://a.b
+  stub_menu webapps "remove:My Site"
+  "$ROOT/bin/ducal" menu </dev/null >/dev/null 2>&1
+  sleep 0.3
+  assert_not_contains "$STUB_LOG" "gio launch"
 }
 
 # The real icon finder, against a small web server in the sandbox

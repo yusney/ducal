@@ -48,6 +48,9 @@ name = unicodedata.normalize("NFKD", sys.argv[1]).encode("ascii", "ignore").deco
 print(re.sub(r"[^a-z0-9]+", "-", name).strip("-"))' "$1"
 }
 
+# webapp_file NAME — its desktop file
+webapp_file() { echo "$WEBAPP_DIR/ducal-webapp-$(webapp_slug "$1").desktop"; }
+
 # webapp_window_class URL — the class Chromium gives the window on X11 (the host, two
 # underscores and the path), so the dock shows the app's icon instead of the browser's
 webapp_window_class() {

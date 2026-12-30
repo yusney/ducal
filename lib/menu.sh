@@ -88,6 +88,16 @@ menu_install() {
   menu_wait
 }
 
+# menu_add_webapp NAME URL — adds it and opens it; stays on screen only when it fails
+menu_add_webapp() {
+  if webapp_add "$1" "$2"; then
+    menu_detached gio launch "$(webapp_file "$1")"
+  else
+    MENU_STATUS=1
+    menu_wait
+  fi
+}
+
 # Sites to add, another address, and the ones to remove
 menu_webapps() {
   local choice site name url added
@@ -105,19 +115,22 @@ menu_webapps() {
     done
   } | menu_pick "Web apps") || return 1
   case $choice in
-    remove:*) webapp_remove "${choice#remove:}" || MENU_STATUS=1 ;;
+    remove:*)
+      webapp_remove "${choice#remove:}" || MENU_STATUS=1
+      menu_wait
+      ;;
     other)
       read -r -p "Name: " name && read -r -p "Address: " url && [[ -n $name && -n $url ]] || return 1
-      webapp_add "$name" "$url" || MENU_STATUS=1
+      menu_add_webapp "$name" "$url"
       ;;
     *)
       for site in "${WEBAPP_SITES[@]}"; do
         IFS='|' read -r name url _ <<<"$site"
-        [[ $name != "$choice" ]] || webapp_add "$name" "$url" || MENU_STATUS=1
+        [[ $name != "$choice" ]] || menu_add_webapp "$name" "$url"
       done
       ;;
   esac
-  menu_wait
+  return 0
 }
 
 menu_update() {

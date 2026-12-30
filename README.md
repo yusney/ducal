@@ -259,7 +259,8 @@ Open a new terminal and reopen Neovim to see every change.
 
 A web app opens a site in its own window, without tabs or address bar, and shows up in
 the launcher and the dock with its own icon. Add one from the menu (`Super+Alt+Space`,
-*Web apps*), which offers well-known sites and any other address, or with
+*Web apps*), which offers well-known sites and any other address and opens the new app
+right away, or with
 `ducal webapp add <name> <url>`.
 
 - It needs Chrome or another Chromium browser (Firefox has no app mode). Your default
