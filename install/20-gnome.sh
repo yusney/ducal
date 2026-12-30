@@ -73,6 +73,17 @@ else
   log_warn "No clipboard history: CopyQ could not be installed"
 fi
 
+# Super+Alt+Space opens the ducal menu
+# shellcheck source=../lib/menu.sh
+source "$DUCAL_ROOT/lib/menu.sh"
+forge_float "$DUCAL_MENU_CLASS"
+if install_menu; then
+  log_ok "Super+Alt+Space opens the ducal menu"
+else
+  remove_custom_keybinding ducal-menu
+  log_warn "No menu on Super+Alt+Space: it needs fzf and kitty"
+fi
+
 # Ctrl+Alt+T opens kitty instead of GNOME Terminal
 gsettings set org.gnome.desktop.default-applications.terminal exec "$HOME/.local/bin/kitty"
 # Ubuntu 25.04+ asks xdg-terminal-exec, which reads this list (first line wins)

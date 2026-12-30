@@ -15,10 +15,11 @@ use every day. Switch the whole desktop to another palette with a single command
 | --- | --- |
 | Desktop | GNOME with matching GTK and shell themes, Tela icons, Vimix cursors, tiling via Forge, hidden dock, slim top bar with numbered workspaces |
 | Launcher | [Ulauncher](https://ulauncher.io) on `Super+Space`, in the theme colors, with web search |
+| Menu | `Super+Alt+Space`: theme, wallpaper, shortcuts, apps, updates, lock and shut down, without typing commands |
 | Clipboard | [CopyQ](https://hluk.github.io/CopyQ/) on `Super+Shift+V`, next to the mouse: type to filter, `Enter` pastes. Starts at login, in the theme colors |
 | Terminal | kitty + fish + Starship, JetBrainsMono Nerd Font |
 | Editor | Neovim with LazyVim, VS Code themed to match |
-| Tools | btop, lazygit, yazi, git, gh, ripgrep, fd, [Claude Code CLI](https://docs.claude.com/en/docs/claude-code), [opencode](https://opencode.ai) |
+| Tools | btop, lazygit, yazi, git, gh, ripgrep, fd, fzf, [Claude Code CLI](https://docs.claude.com/en/docs/claude-code), [opencode](https://opencode.ai) |
 | Themes | Tokyo Night and Gruvbox, switched everywhere with `ducal theme` |
 | System | Themed login screen (GDM) and boot splash (Plymouth), optional |
 
@@ -68,7 +69,7 @@ which items you want from the groups that have them:
 
 | Group | What it installs |
 | --- | --- |
-| `terminal` | fish, Neovim, Starship, git, gh, lazygit, yazi, btop, ripgrep, fd, Claude Code CLI with its status line, plugins and MCP servers, gentle-ai, engram, opencode, their configuration and colors |
+| `terminal` | fish, Neovim, Starship, git, gh, lazygit, yazi, btop, ripgrep, fd, fzf, Claude Code CLI with its status line, plugins and MCP servers, gentle-ai, engram, opencode, their configuration and colors |
 | `languages` | Your pick of Node.js (fnm), Go, Rust and Docker |
 | `desktop-apps` | kitty and JetBrainsMono Nerd Font, plus your pick of Chrome, VS Code, Steam and Discord |
 | `gnome` | Extensions, tiling, top bar, launcher, clipboard history, GTK and shell themes, icons, cursors, wallpapers, shortcuts |
@@ -202,6 +203,13 @@ Turn the services back on with `ducal cleanup restore-services`.
    the keyboard in the virtual machine (VirtualBox, VMware and GNOME Boxes each have a
    key or menu for it).
 
+### Windows are not tiled
+
+Check Forge with `gnome-extensions info forge@jmmaranan.com`. If its state is `ERROR`,
+its rules file (`~/.config/forge/config/windows.json`) may be empty or broken. Run
+`./install.sh --only gnome` in the ducal folder: it repairs the file. Then log out and
+back in.
+
 ### No themed login screen or boot splash
 
 - The `system` group is not installed unless you choose it (see
@@ -225,6 +233,7 @@ Turn the services back on with `ducal cleanup restore-services`.
 
 ```bash
 ducal update               # get the latest ducal and bring this desktop up to date
+ducal menu                 # a menu with all of this (Super+Alt+Space)
 ducal theme                # list themes, current one marked with *
 ducal theme gruvbox        # switch the whole desktop to Gruvbox
 ducal theme tokyo-night    # back to Tokyo Night
@@ -244,7 +253,8 @@ Open a new terminal and reopen Neovim to see every change.
 `ducal update` downloads the latest version, lists what changed, runs the pending
 [migrations](migrations/README.md) (small scripts that bring an existing desktop up to
 date, each one only once) and applies your current theme again. It does not reinstall
-anything or ask questions, and it does not update Ubuntu's own packages.
+everything or update Ubuntu's own packages. A migration that adds a package asks for
+your password.
 
 If a file you edited inside the ducal folder clashes with the new version, the update
 stops without touching it and tells you how to set it aside.
@@ -259,6 +269,7 @@ The essentials. See the [full guide](docs/keybindings.md), or run `ducal keys`.
 | Shortcut | Action |
 | --- | --- |
 | `Super+Space` | Launcher: apps, and web search with `g`, `yt` or `gh` |
+| `Super+Alt+Space` | The ducal menu |
 | `Super+Shift+V` | Clipboard history (CopyQ): type to filter, `Enter` pastes |
 | `Ctrl+Alt+T` | Terminal (kitty) |
 | `Super+Q` | Close the window (`Alt+F4` also works) |

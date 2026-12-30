@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ducal: manage the ducal desktop.
 #   ducal update                    get the latest ducal and bring this desktop up to date
+#   ducal menu                      a menu with everything below (Super+Alt+Space)
 #   ducal theme                     list themes (current one marked with *)
 #   ducal theme <name>              switch the whole desktop to a theme
 #   ducal wallpaper <image>         use your own wallpaper with every theme
@@ -26,7 +27,7 @@ FALLBACK_GTK="Tokyonight-Dark"
 notes=()
 note() { notes+=("$1"); }
 
-usage() { sed -n '2,11p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,12p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'; }
 
 # A GNOME session to theme: not on WSL or a server (DUCAL_NO_GNOME=1 forces it off)
 has_gnome() { [[ -z ${DUCAL_NO_GNOME:-} ]] && ! is_wsl && has_cmd gsettings && has_cmd dconf; }
@@ -223,6 +224,16 @@ cmd_keys() {
     "$DUCAL_ROOT/docs/keybindings.md"
 }
 
+cmd_menu() {
+  # shellcheck source=../lib/menu.sh
+  source "$DUCAL_ROOT/lib/menu.sh"
+  case ${1:-} in
+    "") menu_main ;;
+    --window) menu_window ;;
+    *) echo "Usage: ducal menu [--window]" >&2; return 1 ;;
+  esac
+}
+
 cmd_system() {
   case ${1:-} in
     restore)
@@ -310,6 +321,7 @@ cmd_update() {
 
 case ${1:-help} in
   update) cmd_update ;;
+  menu) shift; cmd_menu "$@" ;;
   migrate) shift; cmd_migrate "$@" ;;
   theme) shift; cmd_theme "$@" ;;
   wallpaper) shift; cmd_wallpaper "$@" ;;

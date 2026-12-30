@@ -649,7 +649,7 @@ test_parse_extras_rejects_unknown_names() {
 
 stub_lazygit_install() {
   stub_package_tools
-  printf '%s\n' git curl unzip build-essential fish btop ripgrep fd-find gh > "$SANDBOX/installed"
+  printf '%s\n' git curl unzip build-essential fish btop ripgrep fd-find gh fzf > "$SANDBOX/installed"
   for c in nvim starship yazi ya fd claude opencode engram gentle-ai codegraph; do fake_cmd "$c"; done
   stub_installed_node
   printf '#!/usr/bin/env bash\necho "lazygit fixture"\n' > "$SANDBOX/lazygit"
@@ -736,7 +736,7 @@ test_yazi_installs_the_static_build_not_the_deb() {
 
 test_apps_module_skips_tools_already_installed() {
   stub_package_tools
-  printf '%s\n' git curl unzip fontconfig build-essential fish btop ripgrep fd-find gh > "$SANDBOX/installed"
+  printf '%s\n' git curl unzip fontconfig build-essential fish btop ripgrep fd-find gh fzf > "$SANDBOX/installed"
   for c in kitty nvim starship lazygit yazi ya fd claude opencode engram gentle-ai codegraph; do fake_cmd "$c"; done
   stub_installed_node
   mkdir -p "$HOME/.local/share/fonts/JetBrainsMonoNerd"
@@ -750,7 +750,7 @@ test_apps_module_skips_tools_already_installed() {
 # installer puts there must still be found (ya right after yazi, reruns skip tools)
 test_installer_finds_tools_in_local_bin() {
   stub_package_tools
-  printf '%s\n' git curl unzip build-essential fish btop ripgrep fd-find gh > "$SANDBOX/installed"
+  printf '%s\n' git curl unzip build-essential fish btop ripgrep fd-find gh fzf > "$SANDBOX/installed"
   mkdir -p "$HOME/.local/bin"
   stub_installed_node
   for c in nvim starship lazygit yazi ya fd claude opencode engram gentle-ai codegraph; do
@@ -766,7 +766,7 @@ test_installer_finds_tools_in_local_bin() {
 
 test_apps_module_installs_only_the_chosen_groups() {
   stub_package_tools
-  printf '%s\n' git curl unzip build-essential fish btop ripgrep fd-find gh > "$SANDBOX/installed"
+  printf '%s\n' git curl unzip build-essential fish btop ripgrep fd-find gh fzf > "$SANDBOX/installed"
   for c in nvim starship lazygit yazi ya fd claude opencode engram gentle-ai codegraph; do fake_cmd "$c"; done
   stub_installed_node
   # terminal only: no kitty, no Nerd Font (and their packages)
@@ -2097,6 +2097,237 @@ test_help_lists_update_and_every_command() {
   "$ROOT/bin/ducal" help > "$SANDBOX/out"
   assert_contains "$SANDBOX/out" "ducal update"
   assert_contains "$SANDBOX/out" "ducal help"
+}
+
+# ---------------------------------------------------------------- menu
+# stub_menu ANSWER... — an fzf that picks these entries, one per menu (their id,
+# the first field), then presses Esc. What each menu offered goes to $SANDBOX/menus.
+stub_menu() {
+  printf '%s\n' "$@" > "$SANDBOX/answers"
+  cat > "$SANDBOX/stubs/fzf" <<EOF
+#!/usr/bin/env bash
+input=\$(cat)
+printf '%s\n' "fzf \$*" "\$input" >> "$SANDBOX/menus"
+answer=\$(head -1 "$SANDBOX/answers"); sed -i 1d "$SANDBOX/answers"
+[[ -n \$answer && \$answer != ESC ]] || exit 130
+grep -m1 -F -- "\$answer"\$'\t' <<<"\$input" || { echo "no entry: \$answer" >> "$SANDBOX/menus"; exit 130; }
+EOF
+  local cmd
+  for cmd in loginctl gnome-session-quit; do
+    printf '#!/usr/bin/env bash\necho "%s $*" >> "$STUB_LOG"\n' "$cmd" > "$SANDBOX/stubs/$cmd"
+  done
+  chmod +x "$SANDBOX/stubs"/*
+}
+
+test_menu_changes_the_theme() {
+  stub_menu theme gruvbox
+  "$ROOT/bin/ducal" menu </dev/null >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  assert_eq "$(cat "$HOME/.config/ducal/current")" "gruvbox"
+  assert_eq "$(grep -c '^fzf' "$SANDBOX/menus")" "2" "closes after choosing"
+}
+
+test_menu_esc_goes_back_then_closes() {
+  stub_menu theme ESC ESC
+  "$ROOT/bin/ducal" menu </dev/null >/dev/null 2>&1; assert_eq "$?" "0"
+  assert_eq "$(grep -c '^fzf' "$SANDBOX/menus")" "3"
+  [[ ! -e $HOME/.config/ducal/current ]] || fail "theme changed"
+}
+
+test_menu_sets_a_wallpaper_from_the_pictures_folder() {
+  local pics="$HOME/My Pictures"
+  mkdir -p "$pics/sub" "$HOME/.config"
+  printf '#!/usr/bin/env bash\necho "%s"\n' "$pics" > "$SANDBOX/stubs/xdg-user-dir"
+  printf '\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\1\0\0\0\1\x08\2\0\0\0' > "$pics/sub/a b.png"
+  echo text > "$pics/notes.txt"
+  stub_menu wallpaper "$pics/sub/a b.png"
+  "$ROOT/bin/ducal" menu </dev/null >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  [[ -f $HOME/.config/ducal/wallpaper.png ]] || fail "wallpaper not set: $(cat "$SANDBOX/menus")"
+  assert_not_contains "$SANDBOX/menus" "notes.txt"
+  stub_menu wallpaper reset
+  "$ROOT/bin/ducal" menu </dev/null >/dev/null 2>&1
+  [[ ! -e $HOME/.config/ducal/wallpaper.png ]] || fail "wallpaper not reset"
+}
+
+test_menu_shows_the_shortcuts_and_comes_back() {
+  stub_menu keys
+  "$ROOT/bin/ducal" menu </dev/null >/dev/null 2>&1
+  assert_contains "$SANDBOX/menus" "Super+Q  →  Close the focused window"
+  assert_eq "$(grep -c '^fzf' "$SANDBOX/menus")" "3"
+}
+
+test_menu_installs_one_app_and_nothing_else() {
+  stub_package_tools
+  fake_cmd rustup; fake_cmd cargo; fake_cmd rustc
+  stub_menu install rust
+  "$ROOT/bin/ducal" menu </dev/null >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  assert_contains "$SANDBOX/out" "Extra ready: rust"
+  assert_not_contains "$SANDBOX/out" "Terminal tools ready"
+  assert_not_contains "$SANDBOX/out" "Desktop apps ready"
+}
+
+test_menu_system_entries_run_the_session_commands() {
+  local entry expected i
+  for entry in "lock|loginctl lock-session" "suspend|systemctl suspend" "logout|gnome-session-quit --logout" \
+    "restart|gnome-session-quit --reboot" "shutdown|gnome-session-quit --power-off"; do
+    stub_menu system "${entry%%|*}"
+    : > "$STUB_LOG"
+    "$ROOT/bin/ducal" menu </dev/null >/dev/null 2>&1; assert_eq "$?" "0" "$entry"
+    expected=${entry#*|}
+    # it runs on its own, so closing the menu window does not stop it
+    for i in {1..30}; do grep -qxF -- "$expected" "$STUB_LOG" && break; sleep 0.1; done
+    assert_eq "$(cat "$STUB_LOG")" "$expected"
+  done
+}
+
+test_menu_without_gnome_only_offers_what_works_there() {
+  stub_menu ESC
+  DUCAL_NO_GNOME=1 "$ROOT/bin/ducal" menu </dev/null >/dev/null 2>&1; assert_eq "$?" "0"
+  assert_contains "$SANDBOX/menus" "theme"
+  assert_contains "$SANDBOX/menus" "update"
+  local id
+  for id in wallpaper keys system; do assert_not_contains "$SANDBOX/menus" "$id"$'\t'; done
+}
+
+test_menu_window_opens_kitty_with_its_own_class() {
+  stub_menu
+  printf '#!/usr/bin/env bash\necho "kitty $*" >> "$STUB_LOG"\n' > "$SANDBOX/stubs/kitty"; chmod +x "$SANDBOX/stubs/kitty"
+  "$ROOT/bin/ducal" menu --window >/dev/null 2>&1; assert_eq "$?" "0"
+  sleep 0.3 # kitty runs on its own
+  assert_contains "$STUB_LOG" "--class ducal-menu"
+  assert_contains "$STUB_LOG" "$ROOT/bin/ducal menu"
+}
+
+# GNOME runs shortcuts with the session's PATH, which may lack ~/.local/bin
+test_menu_window_finds_kitty_in_local_bin() {
+  mkdir -p "$HOME/.local/bin"
+  printf '#!/usr/bin/env bash\necho "kitty $*" >> "$STUB_LOG"\n' > "$HOME/.local/bin/kitty"; chmod +x "$HOME/.local/bin/kitty"
+  PATH="$SANDBOX/stubs:/usr/bin:/bin" "$ROOT/bin/ducal" menu --window >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  sleep 0.3
+  assert_contains "$STUB_LOG" "--class ducal-menu"
+}
+
+test_menu_needs_fzf() {
+  PATH="$SANDBOX/stubs:$(no_fzf_path)" "$ROOT/bin/ducal" menu </dev/null >"$SANDBOX/out" 2>&1; assert_eq "$?" "1"
+  assert_contains "$SANDBOX/out" "sudo apt install fzf"
+}
+
+# The host's commands without its fzf
+no_fzf_path() {
+  mkdir -p "$SANDBOX/bin"
+  ln -sf /usr/bin/* "$SANDBOX/bin/" 2>/dev/null; rm -f "$SANDBOX/bin/fzf"
+  echo "$SANDBOX/bin"
+}
+
+# fake_forge — Forge installed, with one rule of its own
+fake_forge() {
+  FORGE_RULES="$HOME/.config/forge/config/windows.json"
+  local ext="$HOME/.local/share/gnome-shell/extensions/forge@jmmaranan.com/config"
+  mkdir -p "$ext" "$(dirname "$FORGE_RULES")"
+  echo '{"overrides":[{"wmClass":"Guake","mode":"float"}]}' > "$ext/windows.json"
+}
+rules() { python3 -c 'import json,sys; print(" ".join(r["wmClass"] + ":" + r["mode"] for r in json.load(open(sys.argv[1]))["overrides"]))' "$FORGE_RULES"; }
+float_menu() { bash -c "set -e; source '$ROOT/lib/common.sh'; source '$ROOT/lib/gnome.sh'; forge_float ducal-menu" >"$SANDBOX/out" 2>&1; }
+
+test_forge_float_keeps_the_users_rules_and_adds_ours_once() {
+  fake_forge
+  echo '{"overrides":[{"wmClass":"mine","mode":"tile"}],"other":1}' > "$FORGE_RULES"
+  float_menu; assert_eq "$?" "0"; float_menu
+  assert_eq "$(rules)" "mine:tile ducal-menu:float"
+  assert_contains "$FORGE_RULES" '"other": 1'
+  assert_eq "$(ls "$(dirname "$FORGE_RULES")")" "windows.json" "no backup of a good file"
+}
+
+# Forge does not start at all with an empty or broken rules file
+test_forge_float_repairs_an_empty_or_broken_rules_file() {
+  fake_forge
+  : > "$FORGE_RULES"
+  float_menu; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  assert_eq "$(rules)" "Guake:float ducal-menu:float"
+  assert_contains "$SANDBOX/out" "Log out and back in"
+  echo '{"overrides": [' > "$FORGE_RULES"
+  float_menu; assert_eq "$?" "0"
+  assert_eq "$(rules)" "Guake:float ducal-menu:float"
+  assert_eq "$(cat "$FORGE_RULES".ducal-backup-*)" '{"overrides": ['
+  rm "$FORGE_RULES"
+  float_menu; assert_eq "$(rules)" "Guake:float ducal-menu:float" "missing file"
+}
+
+test_forge_float_does_nothing_without_forge() {
+  float_menu; assert_eq "$?" "0"
+  [[ ! -e $HOME/.config/forge ]] || fail "created Forge settings"
+}
+
+test_gnome_module_puts_the_menu_on_super_alt_space() {
+  stub_gnome_tools
+  fake_forge
+  fake_cmd kitty; fake_cmd fzf
+  "$ROOT/install.sh" --only gnome >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "$(tail -5 "$SANDBOX/out")"
+  local key=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ducal-menu/
+  assert_contains "$STUB_LOG" "dconf write ${key}command '$HOME/.local/bin/ducal menu --window'"
+  assert_contains "$STUB_LOG" "dconf write ${key}binding '<Super><Alt>space'"
+  assert_contains "$SANDBOX/dconf-loaded" "center-new-windows=true"
+  assert_eq "$(rules)" "Guake:float ducal-menu:float"
+}
+
+# A desktop from before the menu gets it with `ducal update`; a terminal-only one
+# gets fzf and no shortcuts
+test_menu_migration_brings_the_menu_to_an_existing_desktop() {
+  stub_gnome_tools
+  fake_forge
+  : > "$FORGE_RULES"
+  fake_cmd kitty; fake_cmd fzf
+  dconf write /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ducal-launcher/binding "'<Super>space'"
+  "$ROOT/bin/ducal" migrate >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  assert_contains "$STUB_LOG" "custom-keybindings/ducal-menu/binding '<Super><Alt>space'"
+  assert_contains "$STUB_LOG" "gsettings set org.gnome.mutter center-new-windows true"
+  assert_eq "$(rules)" "Guake:float ducal-menu:float"
+}
+
+test_menu_migration_leaves_a_terminal_only_install_without_shortcuts() {
+  stub_gnome_tools
+  fake_cmd fzf
+  DUCAL_NO_GNOME=1 "$ROOT/bin/ducal" migrate >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  assert_not_contains "$STUB_LOG" "ducal-menu"
+}
+
+test_menu_wallpapers_follow_a_linked_pictures_folder() {
+  mkdir -p "$SANDBOX/disk"; echo x > "$SANDBOX/disk/a.png"; ln -s "$SANDBOX/disk" "$HOME/Pictures"
+  printf '#!/usr/bin/env bash\necho "$HOME/Pictures"\n' > "$SANDBOX/stubs/xdg-user-dir"
+  stub_menu wallpaper ESC ESC
+  "$ROOT/bin/ducal" menu </dev/null >/dev/null 2>&1
+  assert_contains "$SANDBOX/menus" "$HOME/Pictures/a.png"
+}
+
+test_forge_float_keeps_a_linked_rules_file_linked() {
+  fake_forge
+  mkdir "$HOME/dotfiles"; ln -s "$HOME/dotfiles/w.json" "$FORGE_RULES"
+  echo '{"overrides":[]}' > "$HOME/dotfiles/w.json"
+  float_menu
+  assert_link "$FORGE_RULES" "$HOME/dotfiles/w.json"
+  assert_eq "$(rules)" "ducal-menu:float"
+  echo broken > "$HOME/dotfiles/w.json"
+  float_menu
+  assert_link "$FORGE_RULES" "$HOME/dotfiles/w.json"
+  assert_eq "$(rules)" "Guake:float ducal-menu:float"
+  assert_eq "$(cat "$HOME"/dotfiles/w.json.ducal-backup-*)" "broken"
+}
+
+test_gnome_module_repairs_forge_even_without_the_menu() {
+  stub_gnome_tools
+  fake_forge; : > "$FORGE_RULES"
+  PATH="$SANDBOX/stubs:$(no_fzf_path)" "$ROOT/install.sh" --only gnome >"$SANDBOX/out" 2>&1; assert_eq "$?" "0"
+  assert_contains "$SANDBOX/out" "No menu on Super+Alt+Space"
+  assert_eq "$(rules)" "Guake:float ducal-menu:float"
+}
+
+# A release without fzf must not block the migrations that come after
+test_menu_migration_goes_on_when_the_release_has_no_fzf() {
+  stub_gnome_tools
+  fake_forge; fake_cmd kitty; touch "$SANDBOX/no-fzf"
+  dconf write /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ducal-launcher/binding "'<Super>space'"
+  PATH="$SANDBOX/stubs:$(no_fzf_path)" "$ROOT/bin/ducal" migrate >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  assert_contains "$SANDBOX/out" "needs fzf and kitty"
+  assert_not_contains "$STUB_LOG" "ducal-menu/binding"
 }
 
 # ---------------------------------------------------------------- run
