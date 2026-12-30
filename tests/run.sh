@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Test runner for ducal. Every test runs against a throwaway HOME with stubbed
 # desktop commands (gsettings, dconf, pkill), so it never touches the real system.
-#   tests/run.sh
+#   tests/run.sh           every test
+#   tests/run.sh PATTERN   only the tests whose name matches the regular expression
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -1973,11 +1974,136 @@ test_ducal_search_is_gone() {
   assert_contains "$SANDBOX/out" "ducal help"
 }
 
+# ---------------------------------------------------------------- update
+# published_ducal — a published copy of this ducal in $SANDBOX/repo, without the
+# migrations it ships, cloned into ~/.local/share/ducal like boot.sh does
+published_ducal() {
+  mkdir -p "$SANDBOX/repo"
+  cp -r "$ROOT"/{bin,lib,themes,templates,config,docs,install,install.sh} "$SANDBOX/repo/"
+  git -C "$SANDBOX/repo" init -q
+  publish "first version"
+  DUCAL_COPY="$HOME/.local/share/ducal"
+  git clone -q "$SANDBOX/repo" "$DUCAL_COPY"
+}
+
+# publish MESSAGE — commits everything in $SANDBOX/repo
+publish() { git -C "$SANDBOX/repo" add -A && git -C "$SANDBOX/repo" -c user.name=t -c user.email=t@t commit -qm "$1"; }
+
+# add_migration ROOT NAME CODE
+add_migration() { mkdir -p "$1/migrations" && printf '%s\n' "$3" > "$1/migrations/$2.sh"; }
+
+test_update_pulls_shows_the_changes_and_runs_new_migrations_once() {
+  published_ducal
+  add_migration "$SANDBOX/repo" 20270101-first 'echo "migration first" >> "$STUB_LOG"'
+  publish "feat: something new"
+  "$DUCAL_COPY/bin/ducal" update >"$SANDBOX/out" 2>&1; local rc=$?
+  assert_eq "$rc" "0" "$(cat "$SANDBOX/out")"
+  assert_contains "$SANDBOX/out" "feat: something new"
+  assert_not_contains "$SANDBOX/out" "first version"
+  "$DUCAL_COPY/bin/ducal" update >"$SANDBOX/out" 2>&1; rc=$?
+  assert_eq "$rc" "0"
+  assert_contains "$SANDBOX/out" "already up to date"
+  assert_eq "$(grep -c '^migration first' "$STUB_LOG")" "1" "migration runs"
+}
+
+# Generated files (GTK, launcher, shell) only change when the theme is applied
+test_update_reapplies_the_current_theme_only_after_a_change() {
+  published_ducal
+  mkdir -p "$HOME/.config/ducal" && echo gruvbox > "$HOME/.config/ducal/current"
+  DUCAL_NO_GNOME=1 "$DUCAL_COPY/bin/ducal" update >"$SANDBOX/out" 2>&1
+  assert_not_contains "$SANDBOX/out" "Applying"
+  echo x > "$SANDBOX/repo/NEW"; publish "new"
+  DUCAL_NO_GNOME=1 "$DUCAL_COPY/bin/ducal" update >"$SANDBOX/out" 2>&1; local rc=$?
+  assert_eq "$rc" "0"
+  assert_contains "$SANDBOX/out" "Applying Gruvbox"
+  assert_link "$HOME/.config/starship.toml" "$DUCAL_COPY/themes/gruvbox/starship.toml"
+}
+
+test_update_keeps_local_edits_and_stops_when_they_clash() {
+  published_ducal
+  echo mine >> "$DUCAL_COPY/config/nvim/lazy-lock.json"
+  add_migration "$SANDBOX/repo" 20270101-first 'echo "migration first" >> "$STUB_LOG"'
+  publish "unrelated"
+  "$DUCAL_COPY/bin/ducal" update >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "unrelated edit"
+  add_migration "$SANDBOX/repo" 20270102-second 'echo "migration second" >> "$STUB_LOG"'
+  echo theirs >> "$SANDBOX/repo/config/nvim/lazy-lock.json"; publish "clash"
+  "$DUCAL_COPY/bin/ducal" update >"$SANDBOX/out" 2>&1; assert_eq "$?" "1" "clashing edit"
+  assert_contains "$SANDBOX/out" "lazy-lock.json"
+  assert_contains "$SANDBOX/out" "git -C $DUCAL_COPY stash"
+  assert_eq "$(tail -1 "$DUCAL_COPY/config/nvim/lazy-lock.json")" "mine"
+  assert_not_contains "$STUB_LOG" "migration second"
+}
+
+# Autostash would leave conflict markers in a live config file, and a rebase
+# refuses to run with any local edit
+test_update_ignores_the_users_git_pull_settings() {
+  published_ducal
+  git config --global pull.rebase true
+  echo mine >> "$DUCAL_COPY/config/nvim/lazy-lock.json"
+  echo x > "$SANDBOX/repo/NEW"; publish "unrelated"
+  "$DUCAL_COPY/bin/ducal" update >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "unrelated edit"
+  git config --global merge.autoStash true
+  git config --global rebase.autoStash true
+  echo theirs >> "$SANDBOX/repo/config/nvim/lazy-lock.json"; publish "clash"
+  "$DUCAL_COPY/bin/ducal" update >"$SANDBOX/out" 2>&1; assert_eq "$?" "1" "clashing edit"
+  assert_eq "$(tail -1 "$DUCAL_COPY/config/nvim/lazy-lock.json")" "mine"
+  assert_not_contains "$DUCAL_COPY/config/nvim/lazy-lock.json" "<<<<<<<"
+}
+
+test_update_needs_a_git_copy() {
+  published_ducal
+  rm -rf "$DUCAL_COPY/.git"
+  "$DUCAL_COPY/bin/ducal" update >"$SANDBOX/out" 2>&1; assert_eq "$?" "1"
+  assert_contains "$SANDBOX/out" "boot.sh"
+}
+
+test_migrate_stops_at_a_failure_and_retries_it() {
+  published_ducal
+  add_migration "$DUCAL_COPY" 20270101-one 'echo "migration one" >> "$STUB_LOG"'
+  # a failed command halfway stops the migration
+  add_migration "$DUCAL_COPY" 20270102-two $'[[ -f "$HOME/ready" ]]\necho "migration two" >> "$STUB_LOG"'
+  add_migration "$DUCAL_COPY" 20270103-three 'echo "migration three" >> "$STUB_LOG"'
+  "$DUCAL_COPY/bin/ducal" update >"$SANDBOX/out" 2>&1; assert_eq "$?" "1"
+  assert_contains "$SANDBOX/out" "20270102-two"
+  assert_eq "$(grep '^migration' "$STUB_LOG" | xargs)" "migration one"
+  touch "$HOME/ready"
+  "$DUCAL_COPY/bin/ducal" update >/dev/null 2>&1; assert_eq "$?" "0"
+  assert_eq "$(grep '^migration' "$STUB_LOG" | xargs)" "migration one migration two migration three"
+}
+
+test_a_new_install_skips_old_migrations_and_a_reinstall_runs_them() {
+  stub_preflight
+  published_ducal
+  add_migration "$DUCAL_COPY" 20270101-one 'echo "migration one" >> "$STUB_LOG"'
+  DUCAL_GROUPS=none "$DUCAL_COPY/install.sh" >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "$(tail -5 "$SANDBOX/out")"
+  assert_not_contains "$STUB_LOG" "migration one"
+  add_migration "$DUCAL_COPY" 20270102-two 'echo "migration two" >> "$STUB_LOG"'
+  DUCAL_GROUPS=none "$DUCAL_COPY/install.sh" >/dev/null 2>&1; assert_eq "$?" "0"
+  assert_eq "$(grep '^migration' "$STUB_LOG" | xargs)" "migration two"
+}
+
+test_a_first_install_that_failed_halfway_is_still_new() {
+  stub_preflight
+  published_ducal
+  add_migration "$DUCAL_COPY" 20270101-one 'echo "migration one" >> "$STUB_LOG"'
+  echo false > "$DUCAL_COPY/install/45-boom.sh"
+  DUCAL_GROUPS=none "$DUCAL_COPY/install.sh" >/dev/null 2>&1; assert_eq "$?" "1"
+  rm "$DUCAL_COPY/install/45-boom.sh"
+  DUCAL_GROUPS=none "$DUCAL_COPY/install.sh" >/dev/null 2>&1; assert_eq "$?" "0"
+  assert_not_contains "$STUB_LOG" "migration one"
+}
+
+test_help_lists_update_and_every_command() {
+  "$ROOT/bin/ducal" help > "$SANDBOX/out"
+  assert_contains "$SANDBOX/out" "ducal update"
+  assert_contains "$SANDBOX/out" "ducal help"
+}
+
 # ---------------------------------------------------------------- run
 ORIG_PATH=$PATH
 ORIG_HOME=$HOME
 echo "ducal tests"
-for t in $(declare -F | awk '{print $3}' | grep '^test_'); do run_test "$t"; done
+for t in $(declare -F | awk '{print $3}' | grep '^test_' | grep -E -- "${1:-}"); do run_test "$t"; done
 export HOME=$ORIG_HOME
 echo
 echo "$PASS passed, $FAIL failed"
