@@ -2186,7 +2186,7 @@ test_menu_without_gnome_only_offers_what_works_there() {
   assert_contains "$SANDBOX/menus" "theme"
   assert_contains "$SANDBOX/menus" "update"
   local id
-  for id in wallpaper keys system; do assert_not_contains "$SANDBOX/menus" "$id"$'\t'; done
+  for id in wallpaper keys webapps system; do assert_not_contains "$SANDBOX/menus" "$id"$'\t'; done
 }
 
 test_menu_window_opens_kitty_with_its_own_class() {
@@ -2437,6 +2437,176 @@ test_theme_brings_its_own_btop_colors() {
   local link="$HOME/.config/btop/themes/ducal-kanagawa.theme"
   assert_link "$link" "$ROOT/themes/kanagawa/btop.theme"
   assert_eq "$(cat "$HOME/.config/btop/btop.conf")" "color_theme = \"$link\""
+}
+
+# ---------------------------------------------------------------- web apps
+# stub_web — a Chrome that only logs, and an icon finder that writes a PNG without
+# touching the network, or finds nothing when $SANDBOX/no-icon exists.
+stub_web() {
+  APPS="$HOME/.local/share/applications"
+  printf '#!/usr/bin/env bash\necho "chrome $*" >> "$STUB_LOG"\n' > "$SANDBOX/stubs/google-chrome"
+  cat > "$SANDBOX/stubs/python3" <<EOF
+#!/usr/bin/env bash
+if [[ \$* == *webapp-icon.py* ]]; then
+  echo "icon \${*: -2}" >> "\$STUB_LOG"
+  [[ ! -f "$SANDBOX/no-icon" ]] || exit 1
+  echo png > "\${@: -1}.png"; echo "\${@: -1}.png"; exit 0
+fi
+exec /usr/bin/python3 "\$@"
+EOF
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$SANDBOX/stubs/xdg-settings"
+  chmod +x "$SANDBOX/stubs"/*
+}
+webapp() { "$ROOT/bin/ducal" webapp "$@" >"$SANDBOX/out" 2>&1; }
+
+test_webapp_add_creates_an_app_with_its_own_window_and_icon() {
+  stub_web
+  webapp add "WhatsApp" https://web.whatsapp.com; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  local f="$APPS/ducal-webapp-whatsapp.desktop"
+  assert_contains "$f" "Name=WhatsApp"
+  assert_contains "$f" 'Exec=google-chrome "--app=https://web.whatsapp.com"'
+  assert_contains "$f" "Icon=$HOME/.local/share/icons/ducal-webapps/whatsapp.png"
+  assert_contains "$f" "StartupWMClass=web.whatsapp.com"
+  if command -v desktop-file-validate >/dev/null; then
+    desktop-file-validate "$f" >"$SANDBOX/v" 2>&1 || fail "$(cat "$SANDBOX/v")"
+  fi
+  assert_contains "$SANDBOX/out" "Super+Space"
+}
+
+test_webapp_known_sites_get_their_icon_by_address() {
+  stub_web
+  webapp add Agenda calendar.google.com
+  assert_contains "$STUB_LOG" "icon https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/google-calendar.png"
+  : > "$STUB_LOG"
+  webapp add Evil https://calendar.google.com.example.org
+  assert_not_contains "$STUB_LOG" "google-calendar.png"
+}
+
+test_webapp_window_class_follows_the_address() {
+  stub_web
+  webapp add Lib "https://music.youtube.com/library/x?a=50%25"
+  assert_contains "$APPS/ducal-webapp-lib.desktop" "StartupWMClass=music.youtube.com__library_x"
+  # % is special in desktop files
+  assert_contains "$APPS/ducal-webapp-lib.desktop" '"--app=https://music.youtube.com/library/x?a=50%%25"'
+  webapp add Local "http://localhost:3000/"
+  assert_contains "$APPS/ducal-webapp-local.desktop" "StartupWMClass=localhost"
+  webapp add Plain example.com
+  assert_contains "$APPS/ducal-webapp-plain.desktop" '"--app=https://example.com"'
+  webapp add Port localhost:8080
+  assert_contains "$APPS/ducal-webapp-port.desktop" '"--app=https://localhost:8080"'
+}
+
+test_webapp_rejects_bad_names_and_addresses() {
+  stub_web
+  local url
+  for url in 'javascript:alert(1)' 'file:///etc/passwd' 'https://a.b/"; x' 'https://a.b/$(id)' 'https://a.b/`id`' 'https://' 'not a url' '--flag' $'https://a.b\nExec=x'; do
+    webapp add X "$url"; assert_eq "$?" "1" "$url"
+  done
+  webapp add $'Evil\nExec=x' https://a.b; assert_eq "$?" "1" "newline"
+  webapp add '***' https://a.b; assert_eq "$?" "1" "no letters"
+  webapp add OnlyName; assert_eq "$?" "1" "no address"
+  assert_eq "$(ls "$APPS" 2>/dev/null)" ""
+}
+
+test_webapp_without_an_icon_gets_its_initial() {
+  stub_web; touch "$SANDBOX/no-icon"
+  webapp add "<Ñandú> & co" https://a.b; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  local icon; icon=$(sed -n 's/^Icon=//p' "$APPS"/ducal-webapp-*.desktop)
+  /usr/bin/python3 -c 'import sys,xml.dom.minidom as m; assert m.parse(sys.argv[1]).getElementsByTagName("text")[0].firstChild.data == sys.argv[2]' "$icon" "Ñ" || fail "icon: $(cat "$icon")"
+}
+
+test_webapp_uses_your_own_icon_file() {
+  stub_web
+  printf '\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\1\0\0\0\1\x08\2\0\0\0' > "$SANDBOX/my.png"
+  webapp add Mine https://a.b "$SANDBOX/my.png"; assert_eq "$?" "0"
+  cmp -s "$SANDBOX/my.png" "$HOME/.local/share/icons/ducal-webapps/mine.png" || fail "icon not copied"
+  echo text > "$SANDBOX/my.txt"
+  webapp add Other https://a.b "$SANDBOX/my.txt"; assert_eq "$?" "1"
+  [[ ! -e $APPS/ducal-webapp-other.desktop ]] || fail "created without its icon"
+}
+
+test_webapp_lists_and_removes_only_its_own() {
+  stub_web
+  webapp add "My App" https://a.b
+  echo mine > "$APPS/other.desktop"
+  webapp; assert_contains "$SANDBOX/out" "My App"; assert_contains "$SANDBOX/out" "https://a.b"
+  webapp remove "my app"; assert_eq "$?" "0"
+  assert_eq "$(ls "$APPS")" "other.desktop"
+  assert_eq "$(ls "$HOME/.local/share/icons/ducal-webapps")" ""
+  webapp remove "../other"; assert_eq "$?" "1"
+  webapp remove "***"; assert_eq "$?" "1"
+  [[ -f $APPS/other.desktop ]] || fail "removed another app"
+}
+
+# only_browsers NAME... — a PATH with the host's commands and just these browsers
+only_browsers() {
+  local dir="$SANDBOX/some" c
+  mkdir "$dir"
+  for c in python3 bash env cat sed cut file mkdir cp column basename dirname readlink grep date rm; do
+    ln -s "$(type -P "$c")" "$dir/$c"
+  done
+  for c in "$@"; do printf '#!/usr/bin/env bash\n' > "$dir/$c"; chmod +x "$dir/$c"; done
+  cp "$SANDBOX/stubs/python3" "$SANDBOX/stubs/xdg-settings" "$dir/" --remove-destination
+  echo "$dir"
+}
+
+test_webapp_prefers_your_default_browser() {
+  stub_web
+  printf '#!/usr/bin/env bash\necho brave-browser.desktop\n' > "$SANDBOX/stubs/xdg-settings"
+  local path; path=$(only_browsers google-chrome brave-browser firefox)
+  PATH=$path webapp add A https://a.b; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  assert_contains "$APPS/ducal-webapp-a.desktop" "Exec=brave-browser "
+}
+
+test_webapp_needs_a_chromium_browser() {
+  stub_web
+  local path; path=$(only_browsers firefox)
+  PATH=$path webapp add B https://a.b; assert_eq "$?" "1"
+  assert_contains "$SANDBOX/out" "Web apps need Chrome"
+}
+
+test_menu_adds_and_removes_web_apps() {
+  stub_web
+  stub_menu webapps WhatsApp
+  "$ROOT/bin/ducal" menu </dev/null >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  assert_contains "$APPS/ducal-webapp-whatsapp.desktop" "https://web.whatsapp.com"
+  stub_menu webapps other
+  printf 'My Site\nexample.com\n' | "$ROOT/bin/ducal" menu >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  assert_contains "$APPS/ducal-webapp-my-site.desktop" "https://example.com"
+  stub_menu webapps "remove:My Site"
+  "$ROOT/bin/ducal" menu </dev/null >/dev/null 2>&1
+  assert_eq "$(ls "$APPS")" "ducal-webapp-whatsapp.desktop"
+}
+
+# The real icon finder, against a small web server in the sandbox
+test_webapp_icon_finder_picks_the_biggest_icon_of_the_site() {
+  local site="$SANDBOX/site" port i pid
+  mkdir -p "$site/small"
+  /usr/bin/python3 - "$site" <<'EOF'
+import struct, sys, zlib
+def png(path, size):
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    rows = (b"\0" + b"\x20\x40\x80" * size) * size
+    open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+for size in (16, 64, 192):
+    png("%s/i%d.png" % (sys.argv[1], size), size)
+EOF
+  echo '<html><link rel="icon" href="i16.png" sizes="16x16"><link rel="icon" sizes="512x512" href="missing.png"><link rel=manifest href="/m.json"><link rel="apple-touch-icon" href="/i64.png" sizes="64x64">' > "$site/index.html"
+  echo '{"icons":[{"src":"i192.png","sizes":"192x192"}]}' > "$site/m.json"
+  echo '<link rel="icon" href="/i16.png">' > "$site/small/index.html"
+  (cd "$site" && exec /usr/bin/python3 -u -m http.server 0 --bind 127.0.0.1) >"$SANDBOX/server" 2>&1 &
+  pid=$!
+  for i in {1..50}; do
+    port=$(sed -n 's/.* port \([0-9]*\).*/\1/p' "$SANDBOX/server")
+    [[ -n $port ]] && break
+    sleep 0.1
+  done
+  assert_eq "$(/usr/bin/python3 -I "$ROOT/lib/webapp-icon.py" "http://127.0.0.1:$port/" "$SANDBOX/found")" "$SANDBOX/found.png"
+  cmp -s "$SANDBOX/found.png" "$site/i192.png" || fail "not the biggest icon"
+  # a tiny icon would look blurry: none is better
+  /usr/bin/python3 -I "$ROOT/lib/webapp-icon.py" "http://127.0.0.1:$port/small/" "$SANDBOX/tiny" >/dev/null
+  assert_eq "$?" "1" "tiny icon"
+  kill "$pid"; wait "$pid" 2>/dev/null
 }
 
 # ---------------------------------------------------------------- run

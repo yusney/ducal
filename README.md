@@ -17,6 +17,7 @@ use every day. Switch the whole desktop to another palette with a single command
 | Launcher | [Ulauncher](https://ulauncher.io) on `Super+Space`, in the theme colors, with web search |
 | Menu | `Super+Alt+Space`: theme, wallpaper, shortcuts, apps, updates, lock and shut down, without typing commands |
 | Clipboard | [CopyQ](https://hluk.github.io/CopyQ/) on `Super+Shift+V`, next to the mouse: type to filter, `Enter` pastes. Starts at login, in the theme colors |
+| Web apps | Any site as an app with its own window and icon: from the menu, or `ducal webapp add` |
 | Terminal | kitty + fish + Starship, JetBrainsMono Nerd Font |
 | Editor | Neovim with LazyVim, VS Code themed to match |
 | Tools | btop, lazygit, yazi, git, gh, ripgrep, fd, fzf, [Claude Code CLI](https://docs.claude.com/en/docs/claude-code), [opencode](https://opencode.ai) |
@@ -239,6 +240,9 @@ ducal theme gruvbox        # switch the whole desktop to Gruvbox
 ducal theme tokyo-night    # back to Tokyo Night
 ducal wallpaper ~/me.png   # your own wallpaper, kept across theme switches
 ducal wallpaper reset      # back to the theme's generated wallpaper
+ducal webapp add WhatsApp https://web.whatsapp.com   # a site as an app
+ducal webapp               # list your web apps
+ducal webapp remove WhatsApp
 ducal system restore       # back to the distribution login screen and boot splash
 ducal cleanup restore-services   # enable the services the cleanup disabled
 ```
@@ -250,6 +254,19 @@ Tokyo Night and Gruvbox come with the install. The others download their GTK the
 Yazi flavor and VS Code extension the first time you choose them, and Neovim gets
 theirs the next time you open it.
 Open a new terminal and reopen Neovim to see every change.
+
+## Web apps
+
+A web app opens a site in its own window, without tabs or address bar, and shows up in
+the launcher and the dock with its own icon. Add one from the menu (`Super+Alt+Space`,
+*Web apps*), which offers well-known sites and any other address, or with
+`ducal webapp add <name> <url>`.
+
+- It needs Chrome or another Chromium browser (Firefox has no app mode). Your default
+  browser is used when it is one of them.
+- It uses your normal browser profile, so you are already signed in.
+- ducal looks for the icon on the site. Without a good one it draws the initial; pass
+  your own PNG or SVG as a third argument: `ducal webapp add <name> <url> icon.png`.
 
 ## Updating
 
@@ -371,6 +388,7 @@ ducal stands on the shoulders of these projects:
 - [gruvbox.nvim](https://github.com/ellisonleao/gruvbox.nvim) by ellisonleao (MIT)
 - [Starship](https://starship.rs) presets (ISC)
 - [Forge](https://github.com/forge-ext/forge), [Ulauncher](https://ulauncher.io), [CopyQ](https://hluk.github.io/CopyQ/), [Space Bar](https://github.com/christopher-l/space-bar) and other GNOME extensions by their authors
+- [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) by homarr-labs (Apache-2.0) for the web apps in the menu
 - [Simple Icons](https://simpleicons.org) (CC0) for the YouTube and GitHub icons in the launcher
 
 Third-party themes are downloaded at install time and are not

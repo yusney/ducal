@@ -88,6 +88,38 @@ menu_install() {
   menu_wait
 }
 
+# Sites to add, another address, and the ones to remove
+menu_webapps() {
+  local choice site name url added
+  # shellcheck source=webapps.sh
+  source "$DUCAL_ROOT/lib/webapps.sh"
+  added=$(webapp_list | cut -f1)
+  choice=$({
+    menu_entry other '\uf067' "Another site..."
+    if [[ -n $added ]]; then
+      while IFS= read -r name; do menu_entry "remove:$name" '\uf1f8' "Remove $name"; done <<<"$added"
+    fi
+    for site in "${WEBAPP_SITES[@]}"; do
+      name=${site%%|*}
+      grep -qxF -- "$name" <<<"$added" || menu_entry "$name" '\uf0ac' "$name"
+    done
+  } | menu_pick "Web apps") || return 1
+  case $choice in
+    remove:*) webapp_remove "${choice#remove:}" || MENU_STATUS=1 ;;
+    other)
+      read -r -p "Name: " name && read -r -p "Address: " url && [[ -n $name && -n $url ]] || return 1
+      webapp_add "$name" "$url" || MENU_STATUS=1
+      ;;
+    *)
+      for site in "${WEBAPP_SITES[@]}"; do
+        IFS='|' read -r name url _ <<<"$site"
+        [[ $name != "$choice" ]] || webapp_add "$name" "$url" || MENU_STATUS=1
+      done
+      ;;
+  esac
+  menu_wait
+}
+
 menu_update() {
   "$DUCAL_ROOT/bin/ducal" update || MENU_STATUS=1
   menu_wait
@@ -131,6 +163,7 @@ menu_main() {
         menu_entry keys '\uf11c' "Keyboard shortcuts"
       fi
       menu_entry install '\uf019' "Install an app or language"
+      if has_gnome; then menu_entry webapps '\uf0ac' "Web apps"; fi
       menu_entry update '\uf021' "Update ducal"
       if has_gnome; then menu_entry system '\uf011' "Lock, log out, shut down"; fi
     } | menu_pick "ducal") || return 0

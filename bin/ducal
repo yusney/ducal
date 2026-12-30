@@ -6,6 +6,9 @@
 #   ducal theme <name>              switch the whole desktop to a theme
 #   ducal wallpaper <image>         use your own wallpaper with every theme
 #   ducal wallpaper reset           go back to each theme's wallpaper
+#   ducal webapp                    list your web apps
+#   ducal webapp add <name> <url>   a site as an app: own window, icon and launcher entry
+#   ducal webapp remove <name>      remove a web app
 #   ducal keys                      show every keyboard shortcut
 #   ducal system restore            restore the distribution login screen and boot splash
 #   ducal cleanup restore-services  enable the services the cleanup disabled
@@ -29,7 +32,7 @@ FALLBACK_GTK="Tokyonight-Dark"
 notes=()
 note() { notes+=("$1"); }
 
-usage() { sed -n '2,12p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,15p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'; }
 
 # A GNOME session to theme: not on WSL or a server (DUCAL_NO_GNOME=1 forces it off)
 has_gnome() { [[ -z ${DUCAL_NO_GNOME:-} ]] && ! is_wsl && has_cmd gsettings && has_cmd dconf; }
@@ -234,6 +237,23 @@ cmd_keys() {
     "$DUCAL_ROOT/docs/keybindings.md"
 }
 
+cmd_webapp() {
+  # shellcheck source=../lib/webapps.sh
+  source "$DUCAL_ROOT/lib/webapps.sh"
+  local usage="Usage: ducal webapp | ducal webapp add <name> <url> [icon] | ducal webapp remove <name>"
+  case "${1:-}/$#" in
+    /0)
+      local apps
+      apps=$(webapp_list)
+      if [[ -n $apps ]]; then column -t -s $'\t' <<<"$apps"; else echo "No web apps yet"; fi
+      echo "$usage"
+      ;;
+    add/3 | add/4) webapp_add "${@:2}" ;;
+    remove/2) webapp_remove "$2" ;;
+    *) echo "$usage" >&2; return 1 ;;
+  esac
+}
+
 cmd_menu() {
   # shellcheck source=../lib/menu.sh
   source "$DUCAL_ROOT/lib/menu.sh"
@@ -331,6 +351,7 @@ cmd_update() {
 
 case ${1:-help} in
   update) cmd_update ;;
+  webapp) shift; cmd_webapp "$@" ;;
   menu) shift; cmd_menu "$@" ;;
   migrate) shift; cmd_migrate "$@" ;;
   theme) shift; cmd_theme "$@" ;;
