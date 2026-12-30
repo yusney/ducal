@@ -125,7 +125,7 @@ apply_gtk() {
 
   local css="$HOME/.config/gtk-4.0/gtk.css" gtk4="$HOME/.themes/$gtk_name/gtk-4.0/gtk-dark.css"
   [[ -f $gtk4 ]] || gtk4="$HOME/.themes/$gtk_name/gtk-4.0/gtk.css"
-  if [[ -f $css ]] && head -1 "$css" | grep -q '^@import'; then
+  if [[ -f $css && $(head -1 "$css") == @import* ]]; then
     sed -i "1s|.*|@import url(\"file://$gtk4\");|" "$css"
   fi
 }
@@ -244,9 +244,13 @@ cmd_webapp() {
   local usage="Usage: ducal webapp | ducal webapp add <name> <url> [icon] | ducal webapp remove <name>"
   case "${1:-}/$#" in
     /0)
-      local apps
+      local apps name url
       apps=$(webapp_list)
-      if [[ -n $apps ]]; then column -t -s $'\t' <<<"$apps"; else echo "No web apps yet"; fi
+      if [[ -n $apps ]]; then
+        while IFS=$'\t' read -r name url; do printf '%-20s  %s\n' "$name" "$url"; done <<<"$apps"
+      else
+        echo "No web apps yet"
+      fi
       echo "$usage"
       ;;
     add/3 | add/4) webapp_add "${@:2}" ;;
