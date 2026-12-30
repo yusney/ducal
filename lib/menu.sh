@@ -139,6 +139,11 @@ menu_update() {
 }
 
 # GNOME itself asks to confirm log out, restart and shut down
+menu_doctor() {
+  "$DUCAL_ROOT/bin/ducal" doctor || true # what it finds is not a failure of the menu
+  menu_wait
+}
+
 menu_system() {
   case $({
     menu_entry lock '\uf023' "Lock"
@@ -178,6 +183,7 @@ menu_main() {
       menu_entry install '\uf019' "Install an app or language"
       if has_gnome; then menu_entry webapps '\uf0ac' "Web apps"; fi
       menu_entry update '\uf021' "Update ducal"
+      menu_entry doctor '\uf0f1' "Check this desktop"
       if has_gnome; then menu_entry system '\uf011' "Lock, log out, shut down"; fi
     } | menu_pick "ducal") || return 0
     "menu_$choice" && return "$MENU_STATUS"

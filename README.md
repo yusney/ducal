@@ -206,10 +206,10 @@ Turn the services back on with `ducal cleanup restore-services`.
 
 ### Windows are not tiled
 
-Check Forge with `gnome-extensions info forge@jmmaranan.com`. If its state is `ERROR`,
-its rules file (`~/.config/forge/config/windows.json`) may be empty or broken. Run
-`./install.sh --only gnome` in the ducal folder: it repairs the file. Then log out and
-back in.
+Run `ducal doctor`. The usual causes are tiling switched off (`Super+W` switches it on
+and off) and an empty or broken Forge rules file
+(`~/.config/forge/config/windows.json`), which `./install.sh --only gnome` in the ducal
+folder repairs. Then log out and back in.
 
 ### No themed login screen or boot splash
 
@@ -243,6 +243,7 @@ ducal wallpaper reset      # back to the theme's generated wallpaper
 ducal webapp add WhatsApp https://web.whatsapp.com   # a site as an app
 ducal webapp               # list your web apps
 ducal webapp remove WhatsApp
+ducal doctor               # find what is broken and how to fix it
 ducal system restore       # back to the distribution login screen and boot splash
 ducal cleanup restore-services   # enable the services the cleanup disabled
 ```
@@ -268,6 +269,16 @@ right away, or with
 - It uses your normal browser profile, so you are already signed in.
 - ducal looks for the icon on the site. Without a good one it draws the initial; pass
   your own PNG or SVG as a third argument: `ducal webapp add <name> <url> icon.png`.
+
+## Checking your desktop
+
+`ducal doctor` looks for what is broken and prints the command that fixes it: missing
+tools, broken links, pending migrations, extensions that did not start, tiling, shortcuts,
+themes and web apps. It changes nothing, needs no password and only checks the parts
+that ducal installed. It is also in the menu, as *Check this desktop*.
+
+`✗` is something that does not work; `!` may be on purpose, such as an extension you
+turned off. The command ends with an error only when there is a `✗`.
 
 ## Updating
 
