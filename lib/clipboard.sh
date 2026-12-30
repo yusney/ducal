@@ -48,11 +48,11 @@ EOF
 # copyq_while_stopped COMMAND... — runs COMMAND with CopyQ stopped, then starts
 # it again when it was running, or when START_COPYQ=1 and there is a desktop.
 copyq_while_stopped() {
-  local was_running=0 i
+  local was_running=0
   if copyq_running; then
     was_running=1
     copyq exit >/dev/null 2>&1 || true
-    for i in 1 2 3 4 5 6 7 8 9 10; do copyq_running || break; sleep 0.5; done
+    for _ in 1 2 3 4 5 6 7 8 9 10; do copyq_running || break; sleep 0.5; done
   fi
   "$@"
   if ((was_running)) || [[ ${START_COPYQ:-0} == 1 && -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then

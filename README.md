@@ -1,5 +1,7 @@
 # ducal
 
+[![Tests](https://github.com/yusney/ducal/actions/workflows/tests.yml/badge.svg)](https://github.com/yusney/ducal/actions/workflows/tests.yml)
+
 An opinionated, keyboard-friendly Ubuntu desktop in one command.
 
 ducal turns a fresh Ubuntu install into a cohesive, themed workspace inspired by
@@ -379,6 +381,8 @@ tests/run.sh
 
 Tests run against a temporary `HOME` with stubbed desktop commands, so they never
 touch your real configuration. `tests/run.sh PATTERN` runs only the tests whose name matches.
+GitHub runs them on every pull request, in clean Ubuntu 24.04 and 26.04 containers, along
+with [ShellCheck](https://www.shellcheck.net); `tests/lint.sh` runs ShellCheck here (needs Docker).
 
 To check a real install on several Ubuntu releases, run `tests/containers.sh`
 (Docker and internet needed, a few minutes per release). It installs the
