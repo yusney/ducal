@@ -1,0 +1,110 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+format = """
+[░▒▓](#bac2de)\
+$os\
+[](bg:#cba6f7 fg:#bac2de)\
+$directory\
+[](fg:#cba6f7 bg:#45475a)\
+$git_branch\
+$git_status\
+[](fg:#45475a bg:#313244)\
+$nodejs\
+$bun\
+$rust\
+$golang\
+$php\
+[](fg:#313244 bg:#313244)\
+$time\
+[ ](fg:#313244)\
+\n$character"""
+
+[directory]
+style = "fg:#1e1e2e bg:#cba6f7"
+format = "[ $path ]($style)"
+truncation_length = 3
+truncation_symbol = "…/"
+
+[directory.substitutions]
+"Documents" = "󰈙 "
+"Downloads" = " "
+"Music" = " "
+"Pictures" = " "
+
+[git_branch]
+symbol = ""
+style = "bg:#45475a"
+format = '[[ $symbol $branch ](fg:#cba6f7 bg:#45475a)]($style)'
+
+[git_status]
+style = "bg:#45475a"
+format = '[[($all_status$ahead_behind )](fg:#cba6f7 bg:#45475a)]($style)'
+
+[jj_bookmark]
+symbol = ""
+style = "bg:#45475a"
+format = '[[ $symbol $bookmark(@$remote)$diverged( \\(+$overflow_count others\\)) ](fg:#cba6f7 bg:#45475a)]($style)'
+
+[jj_status]
+style = "bg:#45475a"
+format = '[[($all )](fg:#cba6f7 bg:#45475a)]($style)'
+
+[nodejs]
+symbol = ""
+style = "bg:#313244"
+format = '[[ $symbol ($version) ](fg:#cba6f7 bg:#313244)]($style)'
+
+[bun]
+symbol = ""
+style = "bg:#313244"
+format = '[[ $symbol ($version) ](fg:#cba6f7 bg:#313244)]($style)'
+
+[rust]
+symbol = ""
+style = "bg:#313244"
+format = '[[ $symbol ($version) ](fg:#cba6f7 bg:#313244)]($style)'
+
+[golang]
+symbol = ""
+style = "bg:#313244"
+format = '[[ $symbol ($version) ](fg:#cba6f7 bg:#313244)]($style)'
+
+[php]
+symbol = ""
+style = "bg:#313244"
+format = '[[ $symbol ($version) ](fg:#cba6f7 bg:#313244)]($style)'
+
+[time]
+disabled = false
+time_format = "%R" # Hour:Minute Format
+style = "bg:#313244"
+format = '[[  $time ](fg:#bac2de bg:#313244)]($style)'
+
+[os]
+style = "bg:#bac2de fg:#1e1e2e"
+format = "[ $symbol ]($style)"
+disabled = false
+
+[os.symbols]
+Windows = "󰍲"
+Ubuntu = "󰕈"
+SUSE = ""
+Raspbian = "󰐿"
+Mint = "󰣭"
+Macos = "󰀵"
+Manjaro = ""
+Linux = "󰌽"
+Gentoo = "󰣨"
+Fedora = "󰣛"
+Alpine = ""
+Amazon = ""
+Android = ""
+AOSC = ""
+Arch = "󰣇"
+Artix = "󰣇"
+EndeavourOS = ""
+CentOS = ""
+Debian = "󰣚"
+Redhat = "󱄛"
+RedHatEnterprise = "󱄛"
+Pop = ""
