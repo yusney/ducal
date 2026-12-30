@@ -20,7 +20,7 @@ use every day. Switch the whole desktop to another palette with a single command
 | Terminal | kitty + fish + Starship, JetBrainsMono Nerd Font |
 | Editor | Neovim with LazyVim, VS Code themed to match |
 | Tools | btop, lazygit, yazi, git, gh, ripgrep, fd, fzf, [Claude Code CLI](https://docs.claude.com/en/docs/claude-code), [opencode](https://opencode.ai) |
-| Themes | Tokyo Night and Gruvbox, switched everywhere with `ducal theme` |
+| Themes | Tokyo Night, Gruvbox, Catppuccin, Nord, Everforest, Rosé Pine and Kanagawa, switched everywhere with `ducal theme` |
 | System | Themed login screen (GDM) and boot splash (Plymouth), optional |
 
 ## Requirements
@@ -246,6 +246,9 @@ ducal cleanup restore-services   # enable the services the cleanup disabled
 A theme switch updates kitty (live), fish, Starship, Neovim, yazi, btop, lazygit, VS Code,
 the launcher, notifications, the lock screen, the top bar and the wallpaper.
 Each theme's wallpaper is generated from its palette, with the ducal mark as a watermark.
+Tokyo Night and Gruvbox come with the install. The others download their GTK theme,
+Yazi flavor and VS Code extension the first time you choose them, and Neovim gets
+theirs the next time you open it.
 Open a new terminal and reopen Neovim to see every change.
 
 ## Updating
@@ -324,6 +327,9 @@ tests/containers.sh  real install of the terminal group in Ubuntu containers
 
 Create `themes/<name>/` with the same files as `themes/tokyo-night/`:
 `palette.env`, `kitty.conf`, `fish.fish`, `starship.toml` and `lazygit.yml`.
+Add a `btop.theme` when btop does not have the theme. In `palette.env`, `GTK_REPO`,
+`GTK_ARGS`, `YAZI_PACKAGE` and `VSCODE_EXTENSION` say where to download the rest (see
+`themes/catppuccin/`). Name its colorscheme in `config/nvim/lua/plugins/colorscheme.lua`.
 Then run `ducal theme <name>`.
 
 ## Roadmap
@@ -360,6 +366,8 @@ ducal stands on the shoulders of these projects:
 - [Tela circle icons](https://github.com/vinceliuice/Tela-circle-icon-theme) and [Vimix cursors](https://github.com/vinceliuice/Vimix-cursors) by vinceliuice (GPL-3.0)
 - [tokyonight.nvim](https://github.com/folke/tokyonight.nvim) by folke (Apache-2.0), also the source of the fish and lazygit palettes
 - [tokyo-night.yazi](https://github.com/BennyOe/tokyo-night.yazi) and [gruvbox-dark.yazi](https://github.com/bennyyip/gruvbox-dark.yazi) flavors
+- GTK themes: [Catppuccin](https://github.com/Fausto-Korpsvart/Catppuccin-GTK-Theme), [Everforest](https://github.com/Fausto-Korpsvart/Everforest-GTK-Theme), [Rosé Pine](https://github.com/Fausto-Korpsvart/Rose-Pine-GTK-Theme) and [Kanagawa](https://github.com/Fausto-Korpsvart/Kanagawa-GKT-Theme) by Fausto-Korpsvart, [Nordic](https://github.com/EliverLara/Nordic) by EliverLara (GPL-3.0)
+- Palettes: [Catppuccin](https://catppuccin.com), [Nord](https://www.nordtheme.com), [Everforest](https://github.com/sainnhe/everforest), [Rosé Pine](https://rosepinetheme.com) and [Kanagawa](https://github.com/rebelot/kanagawa.nvim), with the Yazi flavors, Neovim plugins and VS Code extensions made for them
 - [gruvbox.nvim](https://github.com/ellisonleao/gruvbox.nvim) by ellisonleao (MIT)
 - [Starship](https://starship.rs) presets (ISC)
 - [Forge](https://github.com/forge-ext/forge), [Ulauncher](https://ulauncher.io), [CopyQ](https://hluk.github.io/CopyQ/), [Space Bar](https://github.com/christopher-l/space-bar) and other GNOME extensions by their authors

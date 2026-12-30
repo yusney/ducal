@@ -17,6 +17,8 @@ DUCAL_ROOT=${DUCAL_ROOT:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.
 source "$DUCAL_ROOT/lib/common.sh"
 # shellcheck source=../lib/groups.sh
 source "$DUCAL_ROOT/lib/groups.sh"
+# shellcheck source=../lib/themes.sh
+source "$DUCAL_ROOT/lib/themes.sh"
 
 THEMES_DIR="$DUCAL_ROOT/themes"
 CURRENT_FILE="$DUCAL_CONFIG_DIR/current"
@@ -75,6 +77,11 @@ apply_workspace_bar() {
 apply_btop() {
   local conf="$HOME/.config/btop/btop.conf" theme="/usr/share/btop/themes/$BTOP_THEME.theme"
   [[ -f $conf ]] || return 0
+  # A theme that btop does not have brings its own file
+  if [[ -f $1/btop.theme ]]; then
+    theme="$HOME/.config/btop/themes/$BTOP_THEME.theme"
+    link_file "$1/btop.theme" "$theme"
+  fi
   sed -i -E "s|^color_theme = .*|color_theme = \"$theme\"|" "$conf"
 }
 
@@ -200,10 +207,13 @@ cmd_theme() {
   source "$dir/palette.env"
   log_step "Applying $NAME"
   apply_terminal "$dir"
+  download_yazi_flavor
   apply_yazi
-  apply_btop
+  apply_btop "$dir"
+  download_vscode_theme
   apply_vscode
   if has_gnome; then
+    download_gtk_theme
     apply_launcher
     apply_clipboard
     apply_workspace_bar

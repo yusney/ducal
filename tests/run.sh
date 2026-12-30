@@ -1958,9 +1958,10 @@ exit 0
 EOF
   chmod +x "$SANDBOX/stubs/gsettings"
   echo "['$base/custom0/', '$base/ducal-search/']" > "$SANDBOX/custom"
+  fake_cmd fzf; fake_cmd kitty # the menu's, whatever this computer has
   "$ROOT/install.sh" --only gnome >/dev/null 2>&1
   "$ROOT/install.sh" --only gnome >/dev/null 2>&1
-  assert_eq "$(cat "$SANDBOX/custom")" "['$base/custom0/', '$base/ducal-launcher/', '$base/ducal-clipboard/']" "no duplicates after two runs"
+  assert_eq "$(cat "$SANDBOX/custom")" "['$base/custom0/', '$base/ducal-launcher/', '$base/ducal-clipboard/', '$base/ducal-menu/']" "no duplicates after two runs"
   assert_contains "$STUB_LOG" "dconf reset -f $base/ducal-search/"
   assert_not_contains "$STUB_LOG" "dconf write $base/ducal-search/"
   assert_contains "$STUB_LOG" "dconf write $base/ducal-launcher/binding '<Super>space'"
@@ -2328,6 +2329,114 @@ test_menu_migration_goes_on_when_the_release_has_no_fzf() {
   PATH="$SANDBOX/stubs:$(no_fzf_path)" "$ROOT/bin/ducal" migrate >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
   assert_contains "$SANDBOX/out" "needs fzf and kitty"
   assert_not_contains "$STUB_LOG" "ducal-menu/binding"
+}
+
+# ---------------------------------------------------------------- themes
+test_every_theme_is_complete() {
+  local dir name f v lua="$ROOT/config/nvim/lua/plugins/colorscheme.lua"
+  for dir in "$ROOT"/themes/*/; do
+    name=$(basename "$dir")
+    for f in palette.env kitty.conf fish.fish starship.toml lazygit.yml; do
+      [[ -s $dir/$f ]] || fail "$name has no $f"
+    done
+    (
+      set -u
+      source "$dir/palette.env"
+      for v in BG BG_ALT BG_HOVER FG FG_DIM MUTED BORDER ACCENT; do
+        [[ ${!v} =~ ^#[0-9a-f]{6}$ ]] || echo "$v is not a color: ${!v}"
+      done
+      [[ $BG_RGB == "$((16#${BG:1:2})), $((16#${BG:3:2})), $((16#${BG:5:2}))" ]] || echo "BG_RGB is not BG"
+      : "$NAME" "$GTK_THEME" "$ICON_THEME" "$VSCODE_THEME" "$YAZI_FLAVOR"
+      grep -qF "[\"$name\"] = \"$NVIM_COLORSCHEME\"" "$lua" || echo "Neovim does not know it"
+      # btop has it, or the theme brings its own
+      [[ $BTOP_THEME != ducal-* || -s $dir/btop.theme ]] || echo "no btop.theme"
+      python3 -c 'import sys,tomllib; tomllib.load(open(sys.argv[1], "rb"))' "$dir/starship.toml" || echo "bad starship.toml"
+    ) > "$SANDBOX/problems" 2>&1
+    [[ ! -s $SANDBOX/problems ]] || fail "$name: $(cat "$SANDBOX/problems")"
+  done
+}
+
+# stub_theme_downloads — git, whose clones hold a GTK theme or an installer that
+# makes one, plus sassc, ya and code. Nothing leaves the sandbox.
+stub_theme_downloads() {
+  local s="$SANDBOX/stubs"
+  cat > "$s/git" <<'EOF'
+#!/usr/bin/env bash
+echo "git $*" >> "$STUB_LOG"
+[[ $1 == clone ]] || exit 0
+[[ ! -f $(dirname "$STUB_LOG")/offline ]] || exit 128
+dest="${@: -1}"
+mkdir -p "$dest/themes" "$dest/gtk-4.0" "$dest/.git" "$dest/kde"
+touch "$dest/gtk-4.0/gtk.css"
+cat > "$dest/themes/install.sh" <<'EOS'
+#!/usr/bin/env bash
+echo "gtk-install $*" >> "$STUB_LOG"
+gsettings set org.gnome.desktop.interface gtk-theme Wrong-Light # Catppuccin's does
+dconf write /org/gnome/shell/extensions/user-theme/name Wrong-Light
+while [[ $# -gt 0 ]]; do [[ $1 == -d ]] && out=$2; shift; done
+mkdir -p "$out/$(cat "$(dirname "$STUB_LOG")/gtk-name")/gtk-4.0"
+read -rsn1 _ || exit 1 # like Catppuccin's, waits for a key at the end
+EOS
+chmod +x "$dest/themes/install.sh"
+EOF
+  printf '#!/usr/bin/env bash\necho "ya $*" >> "$STUB_LOG"\n' > "$s/ya"
+  printf '#!/usr/bin/env bash\necho "code $*" >> "$STUB_LOG"\n' > "$s/code"
+  printf '#!/usr/bin/env bash\n' > "$s/sassc"
+  chmod +x "$s"/*
+}
+
+test_theme_downloads_what_it_needs_the_first_time_only() {
+  stub_theme_downloads
+  echo Catppuccin-Mauve-Dark > "$SANDBOX/gtk-name"
+  mkdir -p "$HOME/.config/Code/User"; echo '{"workbench.colorTheme": "Tokyo Night"}' > "$HOME/.config/Code/User/settings.json"
+  export TMPDIR="$SANDBOX/tmp"; mkdir "$TMPDIR"
+  "$ROOT/bin/ducal" theme catppuccin >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  assert_contains "$STUB_LOG" "https://github.com/Fausto-Korpsvart/Catppuccin-GTK-Theme"
+  assert_contains "$STUB_LOG" "gtk-install -a mauve -m dark"
+  assert_not_contains "$STUB_LOG" "Wrong-Light"
+  [[ -d $HOME/.themes/Catppuccin-Mauve-Dark/gtk-4.0 ]] || fail "GTK theme not installed"
+  assert_contains "$STUB_LOG" "gsettings set org.gnome.desktop.interface gtk-theme Catppuccin-Mauve-Dark"
+  assert_contains "$STUB_LOG" "ya pkg add yazi-rs/flavors:catppuccin-mocha"
+  assert_contains "$STUB_LOG" "code --install-extension Catppuccin.catppuccin-vsc"
+  assert_eq "$(ls -A "$TMPDIR")" "" "downloads left behind"
+  mkdir -p "$HOME/.config/yazi/flavors/catppuccin-mocha.yazi" "$HOME/.vscode/extensions/catppuccin.catppuccin-vsc-3.0.0"
+  : > "$STUB_LOG"
+  "$ROOT/bin/ducal" theme catppuccin >/dev/null 2>&1
+  assert_eq "$(grep -cE '^(git|ya|code|gtk-install) ' "$STUB_LOG")" "0" "nothing again"
+  unset TMPDIR
+}
+
+test_theme_nord_uses_the_repository_as_the_gtk_theme() {
+  stub_theme_downloads
+  "$ROOT/bin/ducal" theme nord >"$SANDBOX/out" 2>&1; assert_eq "$?" "0" "$(cat "$SANDBOX/out")"
+  [[ -f $HOME/.themes/Nordic/gtk-4.0/gtk.css ]] || fail "Nordic not installed"
+  [[ ! -e $HOME/.themes/Nordic/.git ]] || fail "kept the repository"
+  [[ ! -e $HOME/.themes/Nordic/kde ]] || fail "kept the KDE theme"
+  assert_not_contains "$STUB_LOG" "gtk-install"
+}
+
+test_theme_offline_still_applies_with_a_note() {
+  stub_theme_downloads; touch "$SANDBOX/offline"
+  "$ROOT/bin/ducal" theme nord >"$SANDBOX/out" 2>&1; assert_eq "$?" "0"
+  assert_contains "$SANDBOX/out" "GTK theme Nordic is not installed"
+  assert_eq "$(cat "$HOME/.config/ducal/current")" "nord"
+  [[ ! -e $HOME/.themes/Nordic ]] || fail "half-made theme left behind"
+}
+
+test_theme_without_gnome_downloads_no_desktop_theme() {
+  stub_theme_downloads
+  DUCAL_NO_GNOME=1 "$ROOT/bin/ducal" theme nord >/dev/null 2>&1; assert_eq "$?" "0"
+  assert_not_contains "$STUB_LOG" "git clone"
+  assert_contains "$STUB_LOG" "ya pkg add AdithyanA2005/nord"
+}
+
+test_theme_brings_its_own_btop_colors() {
+  stub_theme_downloads
+  mkdir -p "$HOME/.config/btop"; echo 'color_theme = "x"' > "$HOME/.config/btop/btop.conf"
+  DUCAL_NO_GNOME=1 "$ROOT/bin/ducal" theme kanagawa >/dev/null 2>&1
+  local link="$HOME/.config/btop/themes/ducal-kanagawa.theme"
+  assert_link "$link" "$ROOT/themes/kanagawa/btop.theme"
+  assert_eq "$(cat "$HOME/.config/btop/btop.conf")" "color_theme = \"$link\""
 }
 
 # ---------------------------------------------------------------- run
