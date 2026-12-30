@@ -9,7 +9,7 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 RELEASES=("$@")
 [[ ${#RELEASES[@]} -gt 0 ]] || RELEASES=(24.04 25.10 26.04)
-TOOLS="fish nvim starship lazygit yazi btop rg fd gh claude opencode engram gentle-ai node ccstatusline codegraph"
+TOOLS="fish nvim starship lazygit yazi btop rg fd fzf gh claude opencode engram gentle-ai node ccstatusline codegraph"
 
 # Runs inside the container as root: a sudo user, a copy of ducal, the install, the checks.
 read -r -d '' SCRIPT <<'EOF'

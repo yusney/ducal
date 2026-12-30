@@ -227,7 +227,7 @@ install_opencode() {
 
 # Group terminal: command-line tools, they work without a graphical session (WSL too)
 install_terminal_tools() {
-  apt_install git curl unzip build-essential fish btop ripgrep fd-find gh
+  apt_install git curl unzip build-essential fish btop ripgrep fd-find gh fzf
   # Ubuntu ships fd as fdfind; tools like LazyVim look for `fd`
   if ! has_cmd fd && has_cmd fdfind; then
     mkdir -p "$HOME/.local/bin" && ln -sf "$(command -v fdfind)" "$HOME/.local/bin/fd"

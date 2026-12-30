@@ -146,3 +146,55 @@ EOF
   gsettings set org.gnome.shell enabled-extensions "$(sed -n 1p <<<"$result")"
   gsettings set org.gnome.shell disabled-extensions "$(sed -n 2p <<<"$result")"
 }
+
+# forge_float CLASS — a Forge rule that floats the windows of CLASS, next to the
+# user's own rules. A missing, empty or broken rules file is made again from Forge's
+# defaults: Forge does not start at all with one it cannot read.
+forge_float() {
+  local class=$1 dir defaults="" state
+  local rules="$HOME/.config/forge/config/windows.json"
+  for dir in "$HOME/.local/share/gnome-shell/extensions" /usr/share/gnome-shell/extensions; do
+    [[ -f $dir/forge@jmmaranan.com/config/windows.json ]] && defaults=$dir/forge@jmmaranan.com/config/windows.json && break
+  done
+  [[ -n $defaults ]] || return 0
+  state=$(python3 - "$rules" "$defaults" "$class" <<'EOF'
+import json, os, sys, time
+
+path, defaults, window_class = sys.argv[1:]
+path = os.path.realpath(path)  # a link into the user's dotfiles stays a link
+
+def load(file):
+    with open(file) as f:
+        data = json.load(f)
+    if not isinstance(data, dict) or not isinstance(data.get("overrides"), list):
+        raise ValueError("no overrides")
+    return data
+
+state = "added"
+try:
+    data = load(path)
+except FileNotFoundError:
+    data = load(defaults)
+except ValueError:
+    data, state = load(defaults), "repaired"
+    if os.path.getsize(path):
+        os.rename(path, path + time.strftime(".ducal-backup-%Y%m%d-%H%M%S"))
+rule = {"wmClass": window_class, "mode": "float"}
+if rule in data["overrides"]:
+    print("same")
+    sys.exit()
+data["overrides"].append(rule)
+os.makedirs(os.path.dirname(path), exist_ok=True)
+# Written whole, then moved into place: never a half-written file
+with open(path + ".new", "w") as f:
+    json.dump(data, f, indent=4)
+os.replace(path + ".new", path)
+print(state)
+EOF
+  ) || { log_warn "Could not add the Forge rule for $class"; return 0; }
+  case $state in
+    # Any new number makes a running Forge read its rules again
+    added) dconf write /org/gnome/shell/extensions/forge/window-overrides-reload-trigger "uint32 $(date +%s)" ;;
+    repaired) log_warn "Forge's rules file was empty or broken, so tiling could not start: repaired. Log out and back in." ;;
+  esac
+}
