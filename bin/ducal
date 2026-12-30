@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ducal: manage the ducal desktop.
 #   ducal update                    get the latest ducal and bring this desktop up to date
+#   ducal doctor                    find what is broken and how to fix it (changes nothing)
 #   ducal menu                      a menu with everything below (Super+Alt+Space)
 #   ducal theme                     list themes (current one marked with *)
 #   ducal theme <name>              switch the whole desktop to a theme
@@ -32,7 +33,7 @@ FALLBACK_GTK="Tokyonight-Dark"
 notes=()
 note() { notes+=("$1"); }
 
-usage() { sed -n '2,15p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,16p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'; }
 
 # A GNOME session to theme: not on WSL or a server (DUCAL_NO_GNOME=1 forces it off)
 has_gnome() { [[ -z ${DUCAL_NO_GNOME:-} ]] && ! is_wsl && has_cmd gsettings && has_cmd dconf; }
@@ -254,6 +255,12 @@ cmd_webapp() {
   esac
 }
 
+cmd_doctor() {
+  # shellcheck source=../lib/doctor.sh
+  source "$DUCAL_ROOT/lib/doctor.sh"
+  doctor_main
+}
+
 cmd_menu() {
   # shellcheck source=../lib/menu.sh
   source "$DUCAL_ROOT/lib/menu.sh"
@@ -351,6 +358,7 @@ cmd_update() {
 
 case ${1:-help} in
   update) cmd_update ;;
+  doctor) cmd_doctor ;;
   webapp) shift; cmd_webapp "$@" ;;
   menu) shift; cmd_menu "$@" ;;
   migrate) shift; cmd_migrate "$@" ;;

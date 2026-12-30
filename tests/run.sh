@@ -2628,6 +2628,180 @@ EOF
   kill "$pid"; wait "$pid" 2>/dev/null
 }
 
+# ---------------------------------------------------------------- doctor
+# healthy_desktop — a full ducal desktop where everything works. Each value can be
+# changed afterwards: $SANDBOX/states (UUID STATE), $SANDBOX/gs (gsettings, KEY VALUE)
+# and $SANDBOX/dc (dconf, PATH VALUE). $SANDBOX/no-session, no-ulauncher: broken parts.
+healthy_desktop() {
+  local s="$SANDBOX/stubs" c id keys=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings
+  local ext="$HOME/.local/share/gnome-shell/extensions" uuids
+  uuids=$(bash -c "source '$ROOT/lib/common.sh'; source '$ROOT/lib/gnome.sh'; printf '%s\n' \"\${DUCAL_EXTENSIONS[@]}\"")
+  for c in git fish nvim starship btop rg fd gh lazygit yazi claude opencode fzf kitty ulauncher ulauncher-toggle; do fake_cmd "$c"; done
+  printf '#!/usr/bin/env bash\necho "Avail"; cat "%s" 2>/dev/null || echo 99999999\n' "$SANDBOX/free" > "$s/df"
+  printf '#!/usr/bin/env bash\necho "/f/JetBrainsMonoNerdFont-Regular.ttf: JetBrainsMono Nerd Font"\n' > "$s/fc-list"
+  printf '#!/usr/bin/env bash\n[[ ! -f "%s" ]]\n' "$SANDBOX/no-ulauncher" > "$s/systemctl"
+  touch "$SANDBOX/copyq-running"
+  for id in $uuids; do mkdir -p "$ext/$id"; echo "$id ACTIVE"; done > "$SANDBOX/states"
+  cat > "$s/gnome-extensions" <<EOF
+#!/usr/bin/env bash
+[[ ! -f "$SANDBOX/no-session" ]] || exit 1
+[[ \$1 == info ]] && echo "  State: \$(sed -n "s/^\$2 //p" "$SANDBOX/states")"
+exit 0
+EOF
+  printf '#!/usr/bin/env bash\necho "gsettings $*" >> "$STUB_LOG"\nsed -n "s|^$3 ||p" "%s"\n' "$SANDBOX/gs" > "$s/gsettings"
+  printf '#!/usr/bin/env bash\necho "dconf $*" >> "$STUB_LOG"\nsed -n "s|^$2 ||p" "%s"\n' "$SANDBOX/dc" > "$s/dconf"
+  chmod +x "$s"/*
+  cat > "$SANDBOX/gs" <<EOF
+disable-user-extensions false
+enabled-extensions [$(sed "s/.*/'&'/" <<<"$uuids" | paste -sd,)]
+custom-keybindings ['$keys/mine/', '$keys/ducal-launcher/', '$keys/ducal-clipboard/', '$keys/ducal-menu/']
+gtk-theme 'Tokyonight-Dark'
+icon-theme 'Tela-circle-dark'
+picture-uri-dark 'file://$HOME/my%20wall.png'
+EOF
+  cat > "$SANDBOX/dc" <<EOF
+$keys/ducal-launcher/command 'ulauncher-toggle'
+$keys/ducal-launcher/binding '<Super>space'
+$keys/ducal-clipboard/command 'copyq showAt'
+$keys/ducal-clipboard/binding '<Shift><Super>v'
+$keys/ducal-menu/command '$HOME/.local/bin/ducal menu --window'
+$keys/ducal-menu/binding '<Super><Alt>space'
+EOF
+  mkdir -p "$HOME/.themes/Tokyonight-Dark" "$HOME/.themes/Ducal/gnome-shell" "$HOME/.icons/Tela-circle-dark" \
+    "$HOME/.config"/{ducal,fish/conf.d,kitty,lazygit,forge/config} "$HOME/.local/bin"
+  touch "$HOME/my wall.png" "$HOME/.themes/Ducal/gnome-shell/gnome-shell.css"
+  echo '{"overrides":[]}' > "$HOME/.config/forge/config/windows.json"
+  local t="$ROOT/themes/tokyo-night"
+  ln -sfn "$ROOT/bin/ducal" "$HOME/.local/bin/ducal"
+  ln -sfn "$ROOT/config/fish/config.fish" "$HOME/.config/fish/config.fish"
+  ln -sfn "$ROOT/config/nvim" "$HOME/.config/nvim"
+  ln -sfn "$ROOT/config/kitty/kitty.conf" "$HOME/.config/kitty/kitty.conf"
+  ln -sfn "$t/kitty.conf" "$HOME/.config/kitty/current-theme.conf"
+  ln -sfn "$t/fish.fish" "$HOME/.config/fish/conf.d/ducal-theme.fish"
+  ln -sfn "$t/starship.toml" "$HOME/.config/starship.toml"
+  ln -sfn "$t/lazygit.yml" "$HOME/.config/lazygit/config.yml"
+  echo tokyo-night > "$HOME/.config/ducal/current"
+  "$ROOT/bin/ducal" migrate --mark-done
+  : > "$STUB_LOG"
+}
+doctor() { DUCAL_WSL=0 "$ROOT/bin/ducal" doctor >"$SANDBOX/out" 2>"$SANDBOX/err"; }
+# doctor_finds RC TEXT... — the exit code, and each text in the report
+doctor_finds() {
+  local rc text
+  doctor; rc=$?
+  assert_eq "$rc" "$1" "$(cat "$SANDBOX/out" "$SANDBOX/err")"; shift
+  for text in "$@"; do assert_contains "$SANDBOX/out" "$text"; done
+  assert_eq "$(cat "$SANDBOX/err")" "" "stderr"
+}
+set_state() { sed -i "s/^$1 .*/$1 $2/" "$SANDBOX/states"; }
+FORGE=forge@jmmaranan.com
+
+test_doctor_is_happy_with_a_healthy_desktop_and_changes_nothing() {
+  healthy_desktop
+  local before after
+  before=$(cd "$HOME" && find . -printf '%p %s %T@ %l\n' | sort)
+  doctor_finds 0 "Everything looks fine" "Tiling windows" "Web apps"
+  assert_not_contains "$SANDBOX/out" "→"
+  after=$(cd "$HOME" && find . -printf '%p %s %T@ %l\n' | sort)
+  assert_eq "$after" "$before" "doctor only reads"
+  ! grep -E 'gsettings (set|reset)|dconf (write|reset|load)' "$STUB_LOG" || fail "changed the settings"
+}
+
+test_doctor_only_checks_what_ducal_installed() {
+  # nothing but the ducal command: a missing fish or Forge is no problem
+  mkdir -p "$HOME/.config/ducal"; echo tokyo-night > "$HOME/.config/ducal/current"
+  printf '#!/usr/bin/env bash\necho Avail; echo 99999999\n' > "$SANDBOX/stubs/df"; chmod +x "$SANDBOX/stubs/df"
+  "$ROOT/bin/ducal" migrate --mark-done
+  doctor_finds 0 "Everything looks fine"
+  assert_not_contains "$SANDBOX/out" "GNOME desktop"
+  assert_not_contains "$SANDBOX/out" "Terminal"
+}
+
+test_doctor_finds_the_empty_forge_rules_file() {
+  healthy_desktop
+  : > "$HOME/.config/forge/config/windows.json"
+  set_state $FORGE ERROR
+  doctor_finds 1 "Forge's rules file is empty or broken" "install.sh --only gnome" "$FORGE failed to start" "2 to fix, 0 to look at"
+}
+
+test_doctor_says_when_tiling_is_switched_off() {
+  healthy_desktop
+  echo "/org/gnome/shell/extensions/forge/tiling-mode-enabled false" >> "$SANDBOX/dc"
+  # it may be on purpose: a notice, not a failure
+  doctor_finds 0 "Tiling is switched off" "Super+W" "0 to fix, 1 to look at"
+}
+
+test_doctor_tells_extension_states_apart() {
+  healthy_desktop
+  set_state $FORGE "OUT OF DATE"
+  set_state space-bar@luchrioh INITIALIZED
+  set_state blur-my-shell@aunetx INACTIVE; sed -i "s/'blur-my-shell@aunetx',//" "$SANDBOX/gs"
+  sed -i '/^just-perfection/d' "$SANDBOX/states"; rmdir "$HOME/.local/share/gnome-shell/extensions/just-perfection-desktop@just-perfection"
+  sed -i "s/^enabled-extensions \[/&'ding@rastersoft.com',/" "$SANDBOX/gs"
+  doctor_finds 1 "$FORGE does not support this GNOME version" "space-bar@luchrioh is turned on but has not started" \
+    "blur-my-shell@aunetx is turned off" "just-perfection-desktop@just-perfection is not installed" \
+    "ding@rastersoft.com is on and clashes" "2 to fix, 3 to look at"
+  # older GNOME versions say ENABLED
+  healthy_desktop; sed -i 's/ACTIVE/ENABLED/' "$SANDBOX/states"
+  doctor_finds 0 "Everything looks fine"
+}
+
+test_doctor_with_every_extension_off_or_no_session() {
+  healthy_desktop
+  sed -i 's/^disable-user-extensions .*/disable-user-extensions true/' "$SANDBOX/gs"
+  doctor_finds 1 "every extension turned off" "1 to fix, 0 to look at"
+  sed -i 's/^disable-user-extensions .*/disable-user-extensions false/' "$SANDBOX/gs"; touch "$SANDBOX/no-session"
+  doctor_finds 0 "GNOME Shell does not answer" "0 to fix, 1 to look at"
+}
+
+test_doctor_finds_missing_tools_and_broken_links() {
+  healthy_desktop
+  rm "$SANDBOX/stubs/starship" "$SANDBOX/stubs/lazygit" "$HOME/.config/starship.toml"
+  ln -sfn "$HOME/gone/ducal/kitty.conf" "$HOME/.config/kitty/kitty.conf"
+  # your own file in place of ducal's is fine
+  rm "$HOME/.config/lazygit/config.yml"; echo mine > "$HOME/.config/lazygit/config.yml"
+  local bin; bin=$(no_fzf_path); rm -f "$bin/starship" "$bin/lazygit"
+  PATH="$SANDBOX/stubs:$bin" doctor_finds 1 "Not installed: starship lazygit" "install.sh --only apps" \
+    "Missing: ~/.config/starship.toml" "ducal theme tokyo-night" \
+    "Broken link: ~/.config/kitty/kitty.conf points to $HOME/gone/ducal/kitty.conf" "3 to fix"
+}
+
+test_doctor_finds_a_bad_theme_pending_migrations_and_a_full_disk() {
+  healthy_desktop
+  echo nope > "$HOME/.config/ducal/current"; rm "$HOME/.config/ducal/migrations"; echo 2048 > "$SANDBOX/free"
+  doctor_finds 1 "nope does not exist" "20261230-ducal-menu has not run" "ducal update" "2 MB left"
+}
+
+test_doctor_finds_broken_shortcuts_and_stopped_services() {
+  healthy_desktop
+  sed -i "s|, '[^']*ducal-clipboard/'||" "$SANDBOX/gs"
+  sed -i "s|'ulauncher-toggle'|'gone-launcher'|" "$SANDBOX/dc"
+  touch "$SANDBOX/no-ulauncher"; rm "$SANDBOX/copyq-running"
+  doctor_finds 1 "No shortcut for the clipboard history (Super+Shift+V)" \
+    "Super+Space (the launcher) runs gone-launcher, which is not installed" \
+    "The launcher is not running" "The clipboard history is not running" "3 to fix, 1 to look at"
+}
+
+test_doctor_finds_a_missing_look_and_broken_web_apps() {
+  healthy_desktop
+  rm "$HOME/my wall.png"; rmdir "$HOME/.themes/Tokyonight-Dark" "$HOME/.icons/Tela-circle-dark"
+  sed -i "s/Tokyonight-Dark/Gone-Theme/; s/Tela-circle-dark/Gone-Icons/" "$SANDBOX/gs"
+  mkdir -p "$HOME/.local/share/applications"
+  printf 'Name=My App\nExec=gone-browser "--app=https://a.b"\nIcon=/gone.png\nX-Ducal-URL=https://a.b\n' > "$HOME/.local/share/applications/ducal-webapp-my-app.desktop"
+  printf 'Name=Two\nExec=kitty "--app=https://c.d"\nIcon=/gone.png\nX-Ducal-URL=https://c.d\n' > "$HOME/.local/share/applications/ducal-webapp-two.desktop"
+  doctor_finds 1 "The app theme Gone-Theme is not installed" "The icon theme Gone-Icons is not installed" \
+    "The wallpaper does not exist: $HOME/my wall.png" "The web app My App needs gone-browser" \
+    'The web app Two lost its icon' 'ducal webapp add "Two" https://c.d' "5 to fix"
+}
+
+test_menu_runs_the_doctor() {
+  healthy_desktop
+  : > "$HOME/.config/forge/config/windows.json"
+  stub_menu doctor
+  DUCAL_WSL=0 "$ROOT/bin/ducal" menu </dev/null >"$SANDBOX/out" 2>&1; assert_eq "$?" "0"
+  assert_contains "$SANDBOX/out" "Forge's rules file"
+}
+
 # ---------------------------------------------------------------- run
 ORIG_PATH=$PATH
 ORIG_HOME=$HOME
