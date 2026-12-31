@@ -2656,6 +2656,7 @@ exit 0
 EOF
   printf '#!/usr/bin/env bash\necho "gsettings $*" >> "$STUB_LOG"\nsed -n "s|^$3 ||p" "%s"\n' "$SANDBOX/gs" > "$s/gsettings"
   printf '#!/usr/bin/env bash\necho "dconf $*" >> "$STUB_LOG"\nsed -n "s|^$2 ||p" "%s"\n' "$SANDBOX/dc" > "$s/dconf"
+  printf '#!/usr/bin/env bash\n[[ -f "%s" ]] && echo "(true,)" || echo "(false,)"\n' "$SANDBOX/locked" > "$s/gdbus"
   chmod +x "$s"/*
   cat > "$SANDBOX/gs" <<EOF
 disable-user-extensions false
@@ -2750,6 +2751,22 @@ test_doctor_tells_extension_states_apart() {
   # older GNOME versions say ENABLED
   healthy_desktop; sed -i 's/ACTIVE/ENABLED/' "$SANDBOX/states"
   doctor_finds 0 "Everything looks fine"
+}
+
+test_doctor_does_not_blame_extensions_that_the_lock_screen_turned_off() {
+  healthy_desktop
+  touch "$SANDBOX/locked"
+  # every extension still running: nothing to say
+  doctor_finds 0 "Everything looks fine"
+  set_state space-bar@luchrioh INACTIVE; set_state dash-to-dock@micxgx.gmail.com INACTIVE
+  doctor_finds 0 "The screen is locked, so 2 extensions could not be checked" "unlock it and run ducal doctor again" \
+    "0 to fix, 1 to look at"
+  assert_not_contains "$SANDBOX/out" "has not started"
+  # what is broken with or without the lock is still a problem
+  set_state $FORGE ERROR
+  doctor_finds 1 "$FORGE failed to start" "1 to fix, 1 to look at"
+  rm "$SANDBOX/locked"
+  doctor_finds 1 "space-bar@luchrioh is turned on but has not started" "3 to fix, 0 to look at"
 }
 
 test_doctor_with_every_extension_off_or_no_session() {
