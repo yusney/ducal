@@ -9,7 +9,9 @@ ducal turns a fresh Ubuntu install into a cohesive, themed workspace inspired by
 one color palette shared by the desktop, the terminal, the editor and the tools you
 use every day. Switch the whole desktop to another palette with a single command.
 
-> **Status: work in progress.** Every module works today; screenshots are coming. The remaining modules are listed in the [roadmap](#roadmap).
+![The ducal desktop in Tokyo Night: Neovim, a terminal and lazygit in tiled windows](docs/screenshots/desktop.webp)
+
+> **Status: work in progress.** Every module in the [roadmap](#roadmap) works today.
 
 ## What you get
 
@@ -25,6 +27,21 @@ use every day. Switch the whole desktop to another palette with a single command
 | Tools | btop, lazygit, yazi, git, gh, ripgrep, fd, fzf, [Claude Code CLI](https://docs.claude.com/en/docs/claude-code), [opencode](https://opencode.ai) |
 | Themes | Tokyo Night, Gruvbox, Catppuccin, Nord, Everforest, Rosé Pine and Kanagawa, switched everywhere with `ducal theme` |
 | System | Themed login screen (GDM) and boot splash (Plymouth), optional |
+
+### The menu
+
+`Super+Alt+Space` opens it over whatever you are doing:
+
+![The ducal menu over the desktop, with themes, wallpaper, shortcuts, apps, updates and power](docs/screenshots/menu.webp)
+
+### The other themes
+
+One command, `ducal theme <name>`, changes all of it. The first picture above is Tokyo Night:
+
+| ![The same desktop in Gruvbox](docs/screenshots/gruvbox.webp)<br>Gruvbox | ![The same desktop in Catppuccin](docs/screenshots/catppuccin.webp)<br>Catppuccin |
+| :---: | :---: |
+| ![The same desktop in Nord](docs/screenshots/nord.webp)<br>Nord | ![The same desktop in Everforest](docs/screenshots/everforest.webp)<br>Everforest |
+| ![The same desktop in Rosé Pine](docs/screenshots/rose-pine.webp)<br>Rosé Pine | ![The same desktop in Kanagawa](docs/screenshots/kanagawa.webp)<br>Kanagawa |
 
 ## Requirements
 
@@ -251,7 +268,8 @@ ducal cleanup restore-services   # enable the services the cleanup disabled
 ```
 
 A theme switch updates kitty (live), fish, Starship, Neovim, yazi, btop, lazygit, VS Code,
-the launcher, notifications, the lock screen, the top bar and the wallpaper.
+the launcher, notifications, the lock screen, the top bar, the border of the active
+window (unless you chose its color in Forge's settings) and the wallpaper.
 Each theme's wallpaper is generated from its palette, with the ducal mark as a watermark.
 Tokyo Night and Gruvbox come with the install. The others download their GTK theme,
 Yazi flavor and VS Code extension the first time you choose them, and Neovim gets
@@ -372,7 +390,7 @@ Then run `ducal theme <name>`.
 - [x] Theme assets (GTK themes, cursors, icons) and generated wallpapers
 - [x] Login screen and boot splash, with one-command restore
 - [x] Optional cleanup of preinstalled software you do not need
-- [ ] Screenshots
+- [x] Screenshots
 
 ## Development
 
