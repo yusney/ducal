@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ducal: your whole Ubuntu desktop in one palette</title>
+  <meta name="description" content="A tiled, keyboard-friendly Ubuntu desktop in one command, with seven themes that color everything at once.">
+  <meta name="color-scheme" content="dark">
+  <meta property="og:title" content="ducal: your whole Ubuntu desktop in one palette">
+  <meta property="og:description" content="A tiled, keyboard-friendly Ubuntu desktop in one command.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://yusney.github.io/ducal/">
+  <meta property="og:image" content="https://yusney.github.io/ducal/screenshots/social.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 4 92 92'%3E%3Cg fill='%237aa2f7'%3E%3Cpath d='M24 33 V14 L37 24 L50 8 L63 24 L76 14 V33 Z'/%3E%3Cpath fill-rule='evenodd' d='M24 39 H50 A26 26 0 0 1 50 91 H24 Z M36 51 H50 A14 14 0 0 1 50 79 H36 Z'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/grenze-gotisch.woff2" as="font" type="font/woff2" crossorigin>
+  <style>
+    @font-face { font-family: "Grenze Gotisch"; src: url(fonts/grenze-gotisch.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+    @font-face { font-family: Grenze; src: url(fonts/grenze-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+    @font-face { font-family: Grenze; src: url(fonts/grenze-600.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+    @font-face { font-family: "JetBrains Mono"; src: url(fonts/jetbrains-mono.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
+
+    /* The palette.env of each theme. tests/run.sh checks that they match. */
+    :root { --bg: #1a1b26; --bg-alt: #24283b; --line: #292e42; --fg: #c0caf5; --dim: #a9b1d6; --muted: #565f89; --accent: #7aa2f7; }
+    :root:has(#gruvbox:checked) { --bg: #282828; --bg-alt: #3c3836; --line: #504945; --fg: #d4be98; --dim: #bdae93; --muted: #7c6f64; --accent: #7daea3; }
+    :root:has(#catppuccin:checked) { --bg: #1e1e2e; --bg-alt: #313244; --line: #45475a; --fg: #cdd6f4; --dim: #bac2de; --muted: #7f849c; --accent: #cba6f7; }
+    :root:has(#nord:checked) { --bg: #2e3440; --bg-alt: #3b4252; --line: #434c5e; --fg: #e5e9f0; --dim: #d8dee9; --muted: #7b88a1; --accent: #88c0d0; }
+    :root:has(#everforest:checked) { --bg: #2d353b; --bg-alt: #343f44; --line: #3d484d; --fg: #d3c6aa; --dim: #9da9a0; --muted: #859289; --accent: #a7c080; }
+    :root:has(#rose-pine:checked) { --bg: #191724; --bg-alt: #26233a; --line: #403d52; --fg: #e0def4; --dim: #908caa; --muted: #6e6a86; --accent: #9ccfd8; }
+    :root:has(#kanagawa:checked) { --bg: #1f1f28; --bg-alt: #2a2a37; --line: #363646; --fg: #dcd7ba; --dim: #c8c093; --muted: #727169; --accent: #7e9cd8; }
+
+    *, ::before, ::after { box-sizing: border-box; }
+    * { margin: 0; }
+    html { scroll-behavior: smooth; scroll-padding-top: 3.5rem; background: var(--bg); }
+    body {
+      --gap: clamp(.6rem, 1vw, .9rem);
+      min-height: 100vh; color: var(--fg); background: radial-gradient(70rem 60rem at 80% 60%, var(--bg-alt), var(--bg)) fixed var(--bg);
+      font: 400 1.25rem/1.45 Grenze, Georgia, serif; transition: color .3s, background-color .3s;
+    }
+    /* The ducal wallpaper: the mark, almost invisible */
+    .mark-bg { position: fixed; z-index: -1; right: -4vw; bottom: -14vh; height: 95vh; fill: var(--accent); opacity: .06; pointer-events: none; }
+    a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: .2em; }
+    a:hover { color: var(--accent); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+    code, kbd, .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+    code { font-size: .78em; }
+    h1, h2 { font-family: "Grenze Gotisch", Grenze, serif; font-weight: 600; line-height: .95; text-wrap: balance; }
+
+    /* Top bar */
+    .bar {
+      position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+      height: 2.1rem; padding: 0 .6rem; background: var(--bg); font: 600 .82rem/1 "JetBrains Mono", monospace; transition: background-color .3s;
+    }
+    .bar nav { display: flex; height: 100%; }
+    .bar nav a { display: grid; place-items: center; min-width: 2.1rem; padding: 0 .5rem; color: var(--dim); text-decoration: none; }
+    .bar nav a:hover { background: var(--line); color: var(--fg); }
+    .bar nav a[aria-current] { background: var(--accent); color: var(--bg); }
+    .bar > a { justify-self: end; padding: .5rem .2rem; text-decoration: none; }
+
+    /* Tiled windows. Like in ducal, one has the focus: the one you point at, or the main one */
+    .tiles { display: grid; gap: var(--gap); padding: 0 var(--gap); }
+    .tile { min-width: 0; border: 3px solid transparent; border-radius: 14px; background: color-mix(in srgb, var(--bg) 82%, transparent); transition: border-color .2s, background-color .3s; }
+    .tiles:not(:has(.tile:hover, .tile:focus-within)) .main, .tile:hover, .tiles:not(:has(.tile:hover)) .tile:focus-within { border-color: var(--accent); }
+
+    .hero { grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); min-height: min(calc(100svh - 2.1rem - var(--gap)), 64rem); padding-top: .25rem; }
+    .intro { display: flex; flex-direction: column; justify-content: center; gap: 1.6rem; padding: clamp(1.4rem, 3vw, 3.2rem); }
+    .logo { display: flex; align-items: center; gap: .7rem; font: 700 1.1rem/1 "JetBrains Mono", monospace; }
+    .logo svg { height: 2.6rem; fill: var(--accent); transition: fill .3s; }
+    h1 { font-size: clamp(3.4rem, 6.2vw, 6.4rem); }
+    .intro p { max-width: 34ch; font-size: 1.4rem; }
+    .view { display: flex; flex-direction: column; justify-content: center; gap: 1.1rem; padding: clamp(.7rem, 1.4vw, 1.4rem); }
+    .shots { aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: var(--bg-alt); }
+    .shots img { display: block; width: 100%; height: 100%; }
+    [data-for] { display: none !important; }
+    :root:has(#tokyo-night:checked) [data-for=tokyo-night],
+    :root:has(#gruvbox:checked) [data-for=gruvbox],
+    :root:has(#catppuccin:checked) [data-for=catppuccin],
+    :root:has(#nord:checked) [data-for=nord],
+    :root:has(#everforest:checked) [data-for=everforest],
+    :root:has(#rose-pine:checked) [data-for=rose-pine],
+    :root:has(#kanagawa:checked) [data-for=kanagawa] { display: revert !important; }
+    .prompt { font-size: .95rem; }
+    .prompt i { color: var(--accent); font-style: normal; }
+
+    fieldset { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+    legend { padding: 0; margin-bottom: .6rem; font-size: 1.15rem; color: var(--dim); }
+    .swatch { position: relative; cursor: pointer; }
+    .swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .swatch span {
+      display: flex; align-items: center; gap: .5rem; min-height: 2.6rem; padding: 0 .65rem 0 .5rem; border: 2px solid var(--line); border-radius: 8px;
+      background: var(--b); color: #f2f2f2; font: 500 .76rem/1 "JetBrains Mono", monospace;
+    }
+    .swatch span::before { content: ""; width: 1rem; aspect-ratio: 1; border-radius: 3px; background: var(--a); }
+    .swatch:hover span { border-color: var(--a); }
+    .swatch input:checked + span { border-color: var(--a); box-shadow: inset 0 0 0 1px var(--a); }
+    .swatch input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+    /* A command with its copy button */
+    .cmd { display: flex; align-items: stretch; max-width: 100%; border: 2px solid var(--line); border-radius: 8px; background: var(--bg); overflow: hidden; }
+    .cmd code { flex: 1; min-width: 0; padding: .85rem 1rem; overflow-wrap: anywhere; font-size: .84rem; line-height: 1.5; }
+    .cmd button { flex: none; min-width: 5.2rem; border: 0; padding: 0 1rem; background: var(--accent); color: var(--bg); font: 700 .82rem/1 "JetBrains Mono", monospace; cursor: pointer; transition: background-color .3s; }
+    .cmd button:hover { background: var(--fg); }
+    .cmd button:focus-visible { outline-offset: -5px; outline-color: var(--bg); }
+
+    section { max-width: 82rem; margin: 0 auto; padding: clamp(4.5rem, 10vw, 8.5rem) clamp(1.2rem, 4vw, 3rem) 0; }
+    h2 { font-size: clamp(2.8rem, 5vw, 4.6rem); }
+    h2 + p { max-width: 48ch; margin-top: 1rem; }
+
+    .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); gap: 0 4rem; margin-top: 2.4rem; }
+    .keys div { display: grid; grid-template-columns: 15.5rem 1fr; align-items: center; gap: 1rem; padding: .8rem 0; border-bottom: 1px solid var(--line); }
+    dd { margin: 0; }
+    dt { display: flex; flex-wrap: wrap; gap: .35rem; }
+    kbd { display: inline-grid; place-items: center; min-width: 2.3rem; padding: .5rem .6rem; border: 1px solid var(--muted); border-bottom-width: 4px; border-radius: 6px; background: var(--bg-alt); font-size: .8rem; line-height: 1; }
+
+    .inside { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2rem, 5vw, 5rem); align-items: start; margin-top: 2.6rem; }
+    .parts div { padding: .85rem 0; border-bottom: 1px solid var(--line); }
+    .parts dt { color: var(--accent); font-weight: 600; font-size: 1.3rem; line-height: 1.2; }
+    figure img { display: block; width: 100%; height: auto; border: 3px solid var(--accent); border-radius: 14px; transition: border-color .3s; }
+    figcaption { margin-top: .8rem; color: var(--dim); }
+    @media (min-width: 56rem) { figure { position: sticky; top: 4rem; } }
+
+    .install .cmd { margin: 2rem 0 2.6rem; }
+    .install .cmd code { font-size: clamp(.84rem, 1.3vw, 1.05rem); padding: 1.3rem 1.4rem; }
+    .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.6rem 3rem; }
+    .facts strong { display: block; font-weight: 600; font-size: 1.35rem; }
+    footer { max-width: 82rem; margin: 0 auto; padding: clamp(4rem, 8vw, 7rem) clamp(1.2rem, 4vw, 3rem) 2.4rem; display: flex; flex-wrap: wrap; gap: .4rem 2rem; color: var(--dim); }
+
+    @media (max-width: 64rem) {
+      .hero { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+      .intro { padding-block: 2.6rem; }
+    }
+    @media (max-width: 56rem) { .inside { grid-template-columns: minmax(0, 1fr); } .inside figure { order: -1; } }
+    @media (max-width: 36rem) {
+      .keys div { grid-template-columns: 1fr; gap: .5rem; }
+      .cmd { flex-direction: column; } .cmd button { min-height: 2.9rem; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .hero .tile { animation: open .45s cubic-bezier(.2, .8, .2, 1) backwards; }
+      .hero .view { animation-delay: .12s; }
+      @keyframes open { from { opacity: 0; transform: scale(.96); } }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <svg class="mark-bg" viewBox="18 4 64 92" aria-hidden="true"><path d="M24 33 V14 L37 24 L50 8 L63 24 L76 14 V33 Z"/><path fill-rule="evenodd" d="M24 39 H50 A26 26 0 0 1 50 91 H24 Z M36 51 H50 A14 14 0 0 1 50 79 H36 Z"/></svg>
+
+  <header class="bar">
+    <nav aria-label="Sections">
+      <a href="#top" aria-label="1: ducal" aria-current="true">1</a>
+      <a href="#keys" aria-label="2: Keyboard">2</a>
+      <a href="#inside" aria-label="3: What you get">3</a>
+      <a href="#install" aria-label="4: Install">4</a>
+    </nav>
+    <time id="clock"></time>
+    <a href="https://github.com/yusney/ducal">GitHub</a>
+  </header>
+
+  <main>
+    <div class="tiles hero" id="top">
+      <div class="tile intro">
+        <div class="logo"><svg viewBox="18 4 64 92" aria-hidden="true"><path d="M24 33 V14 L37 24 L50 8 L63 24 L76 14 V33 Z"/><path fill-rule="evenodd" d="M24 39 H50 A26 26 0 0 1 50 91 H24 Z M36 51 H50 A14 14 0 0 1 50 79 H36 Z"/></svg>ducal</div>
+        <h1>Your whole desktop in one palette</h1>
+        <p>One command turns a fresh Ubuntu into a tiled, keyboard-friendly desktop. Inspired by <a href="https://omarchy.org">Omarchy</a>.</p>
+        <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/yusney/ducal/main/boot.sh | bash</code><button type="button" hidden>Copy</button></div>
+      </div>
+      <div class="tile view main">
+        <div class="shots">
+            <img data-for="tokyo-night" src="screenshots/desktop.webp" width="1920" height="1080" fetchpriority="high" alt="The ducal desktop in Tokyo Night: Neovim, a terminal and lazygit side by side">
+            <img data-for="gruvbox" src="screenshots/gruvbox.webp" width="1920" height="1080" loading="lazy" alt="The ducal desktop in Gruvbox: Neovim, a terminal and lazygit side by side">
+            <img data-for="catppuccin" src="screenshots/catppuccin.webp" width="1920" height="1080" loading="lazy" alt="The ducal desktop in Catppuccin: Neovim, a terminal and lazygit side by side">
+            <img data-for="nord" src="screenshots/nord.webp" width="1920" height="1080" loading="lazy" alt="The ducal desktop in Nord: Neovim, a terminal and lazygit side by side">
+            <img data-for="everforest" src="screenshots/everforest.webp" width="1920" height="1080" loading="lazy" alt="The ducal desktop in Everforest: Neovim, a terminal and lazygit side by side">
+            <img data-for="rose-pine" src="screenshots/rose-pine.webp" width="1920" height="1080" loading="lazy" alt="The ducal desktop in Rosé Pine: Neovim, a terminal and lazygit side by side">
+            <img data-for="kanagawa" src="screenshots/kanagawa.webp" width="1920" height="1080" loading="lazy" alt="The ducal desktop in Kanagawa: Neovim, a terminal and lazygit side by side">
+        </div>
+        <p class="prompt mono"><i>❯</i> ducal theme <b data-for="tokyo-night">tokyo-night</b><b data-for="gruvbox">gruvbox</b><b data-for="catppuccin">catppuccin</b><b data-for="nord">nord</b><b data-for="everforest">everforest</b><b data-for="rose-pine">rose-pine</b><b data-for="kanagawa">kanagawa</b></p>
+        <form>
+          <fieldset>
+            <legend>Pick a theme. This page changes with it, as your desktop would.</legend>
+            <label class="swatch" style="--b: #1a1b26; --a: #7aa2f7">
+              <input type="radio" name="theme" id="tokyo-night" value="tokyo-night" checked><span>Tokyo Night</span>
+            </label>
+            <label class="swatch" style="--b: #282828; --a: #7daea3">
+              <input type="radio" name="theme" id="gruvbox" value="gruvbox"><span>Gruvbox</span>
+            </label>
+            <label class="swatch" style="--b: #1e1e2e; --a: #cba6f7">
+              <input type="radio" name="theme" id="catppuccin" value="catppuccin"><span>Catppuccin</span>
+            </label>
+            <label class="swatch" style="--b: #2e3440; --a: #88c0d0">
+              <input type="radio" name="theme" id="nord" value="nord"><span>Nord</span>
+            </label>
+            <label class="swatch" style="--b: #2d353b; --a: #a7c080">
+              <input type="radio" name="theme" id="everforest" value="everforest"><span>Everforest</span>
+            </label>
+            <label class="swatch" style="--b: #191724; --a: #9ccfd8">
+              <input type="radio" name="theme" id="rose-pine" value="rose-pine"><span>Rosé Pine</span>
+            </label>
+            <label class="swatch" style="--b: #1f1f28; --a: #7e9cd8">
+              <input type="radio" name="theme" id="kanagawa" value="kanagawa"><span>Kanagawa</span>
+            </label>
+          </fieldset>
+        </form>
+      </div>
+    </div>
+
+    <section id="keys">
+      <h2>Hands on the keyboard</h2>
+      <p>Windows arrange themselves. These get you through most of the day, and <code>ducal keys</code> lists <a href="https://github.com/yusney/ducal/blob/main/docs/keybindings.md">all of them</a>.</p>
+      <dl class="keys">
+        <div><dt><kbd>Super</kbd><kbd>Space</kbd></dt><dd>Find and open an app, or search the web</dd></div>
+        <div><dt><kbd>Super</kbd><kbd>Alt</kbd><kbd>Space</kbd></dt><dd>The ducal menu</dd></div>
+        <div><dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd></dt><dd>A terminal</dd></div>
+        <div><dt><kbd>Super</kbd><kbd>Q</kbd></dt><dd>Close the window</dd></div>
+        <div><dt><kbd>Super</kbd><kbd>1</kbd></dt><dd>Go to workspace 1, up to 4</dd></div>
+        <div><dt><kbd>Super</kbd><kbd>Shift</kbd><kbd>1</kbd></dt><dd>Send the window there</dd></div>
+        <div><dt><kbd>Super</kbd><kbd>H</kbd></dt><dd>Focus left; J, K and L for down, up and right</dd></div>
+        <div><dt><kbd>Super</kbd><kbd>Shift</kbd><kbd>V</kbd></dt><dd>Clipboard history</dd></div>
+      </dl>
+    </section>
+
+    <section id="inside">
+      <h2>What you get</h2>
+      <div class="inside">
+        <dl class="parts">
+          <div><dt>Windows</dt><dd>Tiled side by side by Forge, with four numbered workspaces and a slim top bar</dd></div>
+          <div><dt>Terminal</dt><dd>kitty, fish and Starship, with JetBrains Mono</dd></div>
+          <div><dt>Editor</dt><dd>Neovim with LazyVim, and VS Code in the same colors</dd></div>
+          <div><dt>Tools</dt><dd>lazygit, yazi, btop, ripgrep, fd, fzf, gh, Claude Code and opencode</dd></div>
+          <div><dt>Launcher</dt><dd>Ulauncher, plus CopyQ for everything you copied</dd></div>
+          <div><dt>Web apps</dt><dd>Any site as an app, with its own window and icon</dd></div>
+          <div><dt>Upkeep</dt><dd><code>ducal update</code> brings the latest version. <code>ducal doctor</code> finds what is broken and says how to fix it</dd></div>
+          <div><dt>Login</dt><dd>The login screen and boot splash too, if you want them</dd></div>
+        </dl>
+        <figure>
+          <img src="screenshots/menu.webp" width="1920" height="1080" loading="lazy" alt="The ducal menu over the desktop: theme, wallpaper, shortcuts, apps, web apps, update, check and power">
+          <figcaption>Forgot a command? The menu has it: Super, Alt and Space.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="install" class="install">
+      <h2>Make it yours</h2>
+      <p>Run this in a terminal, choose what you want from the list, then log out and back in.</p>
+      <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/yusney/ducal/main/boot.sh | bash</code><button type="button" hidden>Copy</button></div>
+      <div class="facts">
+        <p><strong>What it needs</strong> Ubuntu 24.04 or newer with GNOME, on x86_64, and a user with sudo. On WSL you get the terminal tools.</p>
+        <p><strong>What it does to your files</strong> Any configuration file it replaces is kept next to the new one as a backup.</p>
+        <p><strong>Read it first</strong> It is all Bash, under the MIT license. <a href="https://github.com/yusney/ducal#install">Clone it and run it yourself</a> if you prefer.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer><span>ducal is a work in progress.</span> <a href="https://github.com/yusney/ducal">Source and documentation</a> <a href="https://github.com/yusney/ducal/issues">Report a problem</a></footer>
+
+  <script>
+    // The page works without this: it only adds the copy buttons, the clock and the current workspace
+    for (const button of document.querySelectorAll(".cmd button")) {
+      if (!navigator.clipboard) break;
+      button.hidden = false;
+      button.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+          button.textContent = "Copied";
+        } catch {
+          getSelection().selectAllChildren(button.previousElementSibling);
+          button.textContent = "Ctrl+C";
+        }
+        setTimeout(() => (button.textContent = "Copy"), 2000);
+      });
+    }
+
+    const clock = document.getElementById("clock");
+    const tick = () => {
+      const now = new Date();
+      clock.dateTime = now.toISOString();
+      clock.textContent = now.toLocaleDateString("en", { month: "short", day: "numeric" }) + "  " + now.toTimeString().slice(0, 5);
+    };
+    tick();
+    setInterval(tick, 10000);
+
+    const links = [...document.querySelectorAll(".bar nav a")];
+    const mark = () => {
+      const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+      const current = end ? links.at(-1) : links.findLast((a) => document.querySelector(a.hash).getBoundingClientRect().top < innerHeight / 2);
+      for (const a of links) a === current ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current");
+    };
+    addEventListener("scroll", mark, { passive: true });
+    mark();
+
+    // Fetch the other themes once the page is ready, so switching is instant
+    addEventListener("load", () => setTimeout(() => {
+      for (const img of document.querySelectorAll(".shots img[loading]")) new Image().src = img.src;
+    }, 500));
+  </script>
+</body>
+</html>

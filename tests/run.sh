@@ -2896,6 +2896,28 @@ test_menu_runs_the_doctor() {
   assert_contains "$SANDBOX/out" "Forge's rules file"
 }
 
+# ---------------------------------------------------------------- landing page
+test_landing_page_shows_every_theme_with_its_real_colors() {
+  local page="$ROOT/docs/index.html" dir name rule file
+  for dir in "$ROOT"/themes/*/; do
+    name=$(basename "$dir")
+    # shellcheck source=/dev/null
+    source "$dir/palette.env"
+    rule="{ --bg: $BG; --bg-alt: $BG_ALT; --line: $BG_HOVER; --fg: $FG; --dim: $FG_DIM; --muted: $MUTED; --accent: $ACCENT; }"
+    if [[ $name == tokyo-night ]]; then assert_contains "$page" ":root $rule"
+    else assert_contains "$page" ":root:has(#$name:checked) $rule"; fi
+    assert_contains "$page" "style=\"--b: $BG; --a: $ACCENT\""
+    assert_contains "$page" "id=\"$name\" value=\"$name\""
+    assert_contains "$page" "<img data-for=\"$name\""
+  done
+  # every local file it uses is there, and it asks nothing of other sites
+  for file in $(grep -oE '(screenshots|fonts)/[a-z0-9-]+\.[a-z0-9]+' "$page" | sort -u); do
+    [[ -f $ROOT/docs/$file ]] || fail "missing docs/$file"
+  done
+  ! grep -qE '(src=|url\()"?https?:' "$page" || fail "the page loads something from another site"
+  assert_eq "$(grep -c 'ducal/main/boot.sh | bash</code>' "$page")" "2"
+}
+
 # ---------------------------------------------------------------- run
 ORIG_PATH=$PATH
 ORIG_HOME=$HOME
