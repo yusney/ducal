@@ -281,6 +281,7 @@ that ducal installed. It is also in the menu, as *Check this desktop*.
 
 `✗` is something that does not work; `!` may be on purpose, such as an extension you
 turned off. The command ends with an error only when there is a `✗`.
+Run it with the screen unlocked: GNOME turns most extensions off on the lock screen.
 
 ## Updating
 

@@ -125,8 +125,14 @@ doctor_extension_dir() {
   return 1
 }
 
+# GNOME turns most extensions off while the screen is locked, and on again after
+doctor_screen_locked() {
+  [[ $(gdbus call --session --timeout 3 --dest org.gnome.ScreenSaver --object-path /org/gnome/ScreenSaver \
+    --method org.gnome.ScreenSaver.GetActive 2>/dev/null) == "(true,)" ]]
+}
+
 doctor_extensions() {
-  local uuid state enabled again="log out and back in"
+  local uuid state enabled locked=0 unchecked=0 again="log out and back in"
   if [[ $(gsettings get org.gnome.shell disable-user-extensions) == true ]]; then
     doctor_problem "GNOME has every extension turned off" "gsettings set org.gnome.shell disable-user-extensions false"
     return 0
@@ -136,6 +142,7 @@ doctor_extensions() {
     return 0
   fi
   enabled=$(gsettings get org.gnome.shell enabled-extensions)
+  ! doctor_screen_locked || locked=1
   for uuid in "${DUCAL_EXTENSIONS[@]}"; do
     state=$(LC_ALL=C gnome-extensions info "$uuid" 2>/dev/null | sed -n 's/^ *State: *//p')
     case $state in
@@ -147,12 +154,15 @@ doctor_extensions() {
           doctor_notice "$uuid is not installed (there may be none for this GNOME version)" "$(doctor_module gnome) looks for it again"
         elif [[ $enabled != *"'$uuid'"* ]]; then
           doctor_notice "$uuid is turned off" "gnome-extensions enable $uuid"
+        elif ((locked)); then
+          unchecked=$((unchecked + 1))
         else
           doctor_problem "$uuid is turned on but has not started" "$again"
         fi
         ;;
     esac
   done
+  ((unchecked == 0)) || doctor_notice "The screen is locked, so $unchecked extensions could not be checked" "unlock it and run ducal doctor again"
   for uuid in "${DUCAL_CONFLICTING_EXTENSIONS[@]}"; do
     [[ $enabled == *"'$uuid'"* ]] || continue
     # Kept on purpose when Dash to Dock could not be installed
