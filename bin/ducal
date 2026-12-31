@@ -78,6 +78,12 @@ apply_workspace_bar() {
   dconf write $p/empty-workspace-background-color "'rgba(0,0,0,0)'"
 }
 
+apply_window_borders() {
+  # shellcheck source=../lib/gnome.sh
+  source "$DUCAL_ROOT/lib/gnome.sh"
+  forge_apply_theme
+}
+
 apply_btop() {
   local conf="$HOME/.config/btop/btop.conf" theme="/usr/share/btop/themes/$BTOP_THEME.theme"
   [[ -f $conf ]] || return 0
@@ -221,6 +227,7 @@ cmd_theme() {
     apply_launcher
     apply_clipboard
     apply_workspace_bar
+    apply_window_borders
     apply_gtk
     apply_shell
     apply_wallpaper "$name"

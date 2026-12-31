@@ -21,7 +21,8 @@ has_cmd() { command -v "$1" >/dev/null 2>&1; }
 
 # link_file SOURCE DEST
 # Symlinks DEST to SOURCE. An existing DEST that is not already that link is
-# moved to DEST.ducal-backup-<timestamp> first, so nothing is lost.
+# moved to DEST.ducal-backup-<timestamp> first, so nothing is lost. Links into this
+# copy of ducal are just replaced.
 link_file() {
   local src=$1 dest=$2
   [[ -e $src ]] || die "link_file: source does not exist: $src"
@@ -29,7 +30,9 @@ link_file() {
   if [[ -L $dest && $(readlink "$dest") == "$src" ]]; then
     return 0
   fi
-  if [[ -e $dest || -L $dest ]]; then
+  if [[ -L $dest && -n ${DUCAL_ROOT:-} && $(readlink "$dest") == "$DUCAL_ROOT"/* ]]; then
+    rm "$dest" # ducal's own link, for example to the previous theme: nothing to keep
+  elif [[ -e $dest || -L $dest ]]; then
     local backup
     backup="$dest.ducal-backup-$(date +%Y%m%d-%H%M%S)"
     mv "$dest" "$backup"

@@ -198,3 +198,49 @@ EOF
     repaired) log_warn "Forge's rules file was empty or broken, so tiling could not start: repaired. Log out and back in." ;;
   esac
 }
+
+# forge_apply_theme — the border of the active window in the ACCENT of the loaded
+# palette, tiled or floating. Only replaces Forge's own colors and those of the ducal
+# themes: a color you chose stays. The other layouts keep theirs, which tell them apart.
+forge_apply_theme() {
+  local dir ext="" tag changed css="$HOME/.config/forge/stylesheet/forge/stylesheet.css"
+  for dir in "$HOME/.local/share/gnome-shell/extensions" /usr/share/gnome-shell/extensions; do
+    [[ -f $dir/forge@jmmaranan.com/stylesheet.css ]] && ext=$dir/forge@jmmaranan.com && break
+  done
+  [[ -n $ext ]] || return 0
+  # shellcheck disable=SC2046 # one argument per color
+  changed=$(python3 - "$css" "$ext/stylesheet.css" "$ACCENT" \
+    $(grep -hoP '\bACCENT=\K#[0-9a-fA-F]{6}' "$DUCAL_ROOT"/themes/*/palette.env) <<'EOF'
+import os, re, sys
+
+path, defaults, accent, *themes = sys.argv[1:]
+path = os.path.realpath(path)  # a link into the user's dotfiles stays a link
+rgb = lambda color: tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
+ours = {(236, 94, 94), (180, 167, 214)} | {rgb(color) for color in themes}
+
+def paint(match):
+    if tuple(map(int, match.groups())) not in ours:
+        return match[0]
+    return "rgba(%d, %d, %d," % rgb(accent)
+
+old = open(path if os.path.exists(path) else defaults).read()
+new = re.sub(
+    r"\.(tiled|floated|window-tiled-border|window-floated-border|window-tilepreview-tiled)\s*\{[^}]*\}",
+    lambda rule: re.sub(r"rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,", paint, rule[0]),
+    old,
+)
+if new != old:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "w") as f:
+        f.write(new)
+    os.replace(path + ".new", path)
+    print("yes")
+EOF
+  ) || { log_warn "Could not color the window borders"; return 0; }
+  [[ $changed == yes ]] || return 0
+  # At its first start Forge replaces this file with its own, unless this says it did
+  tag=$(sed -n 's/.*this\.cssTag = \([0-9]*\);.*/\1/p' "$ext/lib/shared/theme.js" 2>/dev/null)
+  [[ -z $tag ]] || dconf write /org/gnome/shell/extensions/forge/css-last-update "uint32 $tag"
+  # Any new value makes a running Forge read the file again
+  dconf write /org/gnome/shell/extensions/forge/css-updated "'$(date +%s%N)'"
+}

@@ -1063,6 +1063,77 @@ test_node_extra_installs_fnm_and_lts_when_missing() {
   assert_contains "$HOME/.config/environment.d/60-ducal-node.conf" 'aliases/default/bin'
 }
 
+test_theme_change_leaves_no_backups_of_ducals_own_links() {
+  "$ROOT/bin/ducal" theme tokyo-night >/dev/null 2>&1
+  rm "$HOME/.config/starship.toml"; ln -s "$HOME/dotfiles/starship.toml" "$HOME/.config/starship.toml"
+  "$ROOT/bin/ducal" theme gruvbox >/dev/null 2>&1
+  "$ROOT/bin/ducal" theme nord >/dev/null 2>&1; assert_eq "$?" "0"
+  assert_link "$HOME/.config/kitty/current-theme.conf" "$ROOT/themes/nord/kitty.conf"
+  assert_link "$HOME/.config/starship.toml" "$ROOT/themes/nord/starship.toml"
+  # only your own link is kept, even when it points nowhere
+  assert_eq "$(find "$HOME" -name '*.ducal-backup-*' | wc -l)" "1"
+  assert_link "$(find "$HOME" -name 'starship.toml.ducal-backup-*')" "$HOME/dotfiles/starship.toml"
+}
+
+# fake_forge_style — Forge with its own colors
+fake_forge_style() {
+  local ext="$HOME/.local/share/gnome-shell/extensions/forge@jmmaranan.com"
+  FORGE_CSS="$HOME/.config/forge/stylesheet/forge/stylesheet.css"
+  mkdir -p "$ext/lib/shared"
+  echo '    this.cssTag = 41;' > "$ext/lib/shared/theme.js"
+  cat > "$ext/stylesheet.css" <<'EOF'
+.tiled {
+  color: rgba(236, 94, 94, 1);
+  border-width: 3px;
+}
+.window-tiled-border {
+  border-color: rgba(236, 94, 94, 1);
+}
+.window-stacked-border {
+  border-color: rgba(247, 162, 43, 1);
+}
+.window-floated-border {
+  border-color: rgba(180, 167, 214, 1);
+}
+.window-tilepreview-tiled {
+  background-color: rgba(236, 94, 94, 0.3);
+}
+EOF
+}
+
+test_theme_colors_the_border_of_the_active_window() {
+  fake_forge_style
+  local p=/org/gnome/shell/extensions/forge
+  "$ROOT/bin/ducal" theme tokyo-night >/dev/null 2>&1; assert_eq "$?" "0"
+  assert_eq "$(grep -c 'rgba(122, 162, 247, 1)' "$FORGE_CSS")" "3" "tiled and floating"
+  assert_contains "$FORGE_CSS" "rgba(122, 162, 247, 0.3)"
+  # Forge's other layouts keep the color that tells them apart
+  assert_contains "$FORGE_CSS" "rgba(247, 162, 43, 1)"
+  # Forge reads it now, and does not go back to its own at its first start
+  assert_contains "$STUB_LOG" "dconf write $p/css-updated '"
+  assert_contains "$STUB_LOG" "dconf write $p/css-last-update uint32 41"
+  "$ROOT/bin/ducal" theme gruvbox >/dev/null 2>&1
+  assert_eq "$(grep -c 'rgba(125, 174, 163, ' "$FORGE_CSS")" "4" "the next theme replaces it"
+  assert_eq "$(ls "$(dirname "$FORGE_CSS")")" "stylesheet.css"
+}
+
+test_theme_keeps_the_border_color_you_chose() {
+  fake_forge_style
+  mkdir -p "$(dirname "$FORGE_CSS")" "$HOME/dotfiles"
+  printf '.window-tiled-border {\n  border-color: rgba(1, 2, 3, 1);\n  border-width: 7px;\n}\n' > "$HOME/dotfiles/forge.css"
+  cp "$HOME/dotfiles/forge.css" "$SANDBOX/before"
+  ln -s "$HOME/dotfiles/forge.css" "$FORGE_CSS"
+  "$ROOT/bin/ducal" theme gruvbox >/dev/null 2>&1; assert_eq "$?" "0"
+  cmp -s "$HOME/dotfiles/forge.css" "$SANDBOX/before" || fail "your colors changed"
+  assert_link "$FORGE_CSS" "$HOME/dotfiles/forge.css"
+}
+
+test_theme_without_forge_writes_no_forge_style() {
+  "$ROOT/bin/ducal" theme gruvbox >/dev/null 2>&1; assert_eq "$?" "0"
+  [[ ! -e $HOME/.config/forge ]] || fail "forge folder created"
+  assert_not_contains "$STUB_LOG" "css-updated"
+}
+
 test_theme_apply_colors_the_workspace_bar() {
   "$ROOT/bin/ducal" theme gruvbox >/dev/null 2>&1
   local p=/org/gnome/shell/extensions/space-bar/appearance
